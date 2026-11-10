@@ -83,7 +83,9 @@ function PhoneNewFill() {
     }
     const recent = readRecent();
     const recentUnits = recent.map((id) => equipment.find((e) => e.id === id)).filter(Boolean);
-    return (recentUnits.length ? recentUnits : equipment).slice(0, 6);
+    // Recent units first, then the rest, so the row is never just one machine.
+    const rest = equipment.filter((e) => !recent.includes(e.id));
+    return [...recentUnits, ...rest].slice(0, 6);
   }, [equipment, search]);
 
   const { check, checking, error } = useFillCheck({

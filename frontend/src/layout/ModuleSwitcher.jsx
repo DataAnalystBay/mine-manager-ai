@@ -94,7 +94,7 @@ function ModuleSwitcher({ onNavigate }) {
           <Typography component="span" sx={{ display: "block", fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", color: "#94A3B8" }}>
             {t("fuel.module.label")}
           </Typography>
-          <Typography component="span" sx={{ display: "block", fontSize: 14, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <Typography component="span" sx={{ display: "block", fontSize: 14, fontWeight: 800, lineHeight: 1.25, overflowWrap: "anywhere" }}>
             {currentLabel}
           </Typography>
         </Box>

@@ -182,7 +182,7 @@ function NewFillForm({ onClose, onSaved, equipment, tanks }) {
 
 function RecordPanel({ record, onClose, onChanged, canCorrect }) {
   return (
-    <Drawer anchor="right" open={Boolean(record)} onClose={onClose} PaperProps={{ sx: { width: { xs: "100%", sm: 440 } } }}>
+    <Drawer anchor="right" open={Boolean(record)} onClose={onClose} slotProps={{ paper: { sx: { width: { xs: "100%", sm: 440 } } } }}>
       {record ? <RecordBody key={record.id} record={record} onClose={onClose} onChanged={onChanged} canCorrect={canCorrect} /> : null}
     </Drawer>
   );
@@ -302,6 +302,12 @@ function RecordBody({ record, onClose, onChanged, canCorrect }) {
         )}
         <p className="fuel-note" style={{ margin: 0 }}>{t("tx.originalKept")}</p>
 
+        {message ? (
+          <div role={message.kind === "error" ? "alert" : "status"} className={`fuel-alert ${message.kind === "error" ? "is-red" : "is-green"}`}>
+            <span>{message.text}</span>
+          </div>
+        ) : null}
+
         {record.status === "void" ? null : canCorrect ? (
           <form className="fuel-card" onSubmit={save}>
             <h3 className="fuel-section-title" style={{ fontSize: 15 }}>{t("tx.correctTitle")}</h3>
@@ -326,11 +332,6 @@ function RecordBody({ record, onClose, onChanged, canCorrect }) {
             <label className="fuel-field">{t("tx.reason")}
               <textarea className="fuel-textarea" required minLength={3} value={form.reason} onChange={set("reason")} placeholder={t("tx.reasonPlaceholder")} />
             </label>
-            {message ? (
-              <div role={message.kind === "error" ? "alert" : "status"} className={`fuel-alert ${message.kind === "error" ? "is-red" : "is-green"}`}>
-                <span>{message.text}</span>
-              </div>
-            ) : null}
             <div><button type="submit" className="fuel-btn is-primary" disabled={saving || form.reason.trim().length < 3}>{saving ? t("common.saving") : t("tx.saveCorrection")}</button></div>
           </form>
         ) : (
