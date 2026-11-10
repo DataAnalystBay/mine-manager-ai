@@ -58,6 +58,8 @@ TABLES = (
     "fuel_shift_closes",
     "fuel_import_batches",
     "fuel_import_aliases",
+    "fuel_anomalies",
+    "fuel_monthly_plans",
 )
 
 
@@ -338,6 +340,96 @@ class FuelApiContractTests(unittest.TestCase):
         flagged = client.get("/api/fuel/transactions", params={"flag": "possible_duplicate"})
         self.assertEqual(flagged.status_code, 200, flagged.text)
         self.assertEqual(client.get("/api/fuel/transactions", params={"flag": "bogus"}).status_code, 422)
+
+    def test_phase3_consumption_anomalies_overview_and_plan(self):
+        from datetime import datetime, timedelta, timezone
+
+        from app.models.fuel import FuelTransaction
+        from app.services.fuel import anomaly_service
+
+        anomaly_service._LAST_RUN.clear()
+        client = self.client
+        self.as_user("Administrator", 1, name="Admin")
+        truck = client.post("/api/equipment", json={
+            "code": "MT77-01", "equipment_class": "haul_truck", "fuel_tank_l": 450,
+            "baseline_lph": 32, "baseline_source": "manual", "baseline_reason": "Manufacturer figure",
+        }).json()
+        tank = client.post("/api/fuel/tanks", json={"code": "Сав-77", "capacity_l": 30000}).json()
+
+        # Baseline changes need a reason, kept in the audit log.
+        refused = client.patch(f"/api/equipment/{truck['id']}", json={"baseline_lph": 33})
+        self.assertEqual(refused.status_code, 422, refused.text)
+        self.assertEqual(refused.json()["detail"]["code"], "baseline_reason_required")
+        self.assertEqual(client.patch(f"/api/equipment/{truck['id']}", json={"baseline_lph": 32, "baseline_reason": "Back to manufacturer"}).status_code, 200)
+
+        # Monthly plan: administrators set it, supervisors read it.
+        today = (datetime.now(timezone.utc) + timedelta(hours=8)).date()
+        month = today.isoformat()[:7]
+        plan = client.put(f"/api/fuel/plans/{month}", json={"litres": 66000})
+        self.assertEqual(plan.status_code, 200, plan.text)
+        self.assertEqual(plan.json()["litres"], 66000.0)
+
+        # Two normal days, then five days at 43 L/h against a 32 L/h baseline.
+        with self.Session() as db:
+            for index, offset in enumerate(range(8, 1, -1)):
+                day = today - timedelta(days=offset)
+                at = datetime(day.year, day.month, day.day, 0, 0, tzinfo=timezone.utc)  # 08:00 local
+                db.add(FuelTransaction(company_id=1, mine_id=1, txn_type="fill", occurred_at=at, equipment_id=truck["id"],
+                                       tank_id=tank["id"], litres=320 if index < 2 else 430, hour_meter=5000 + index * 10,
+                                       status="validated", flags=[], source="excel", attendant_user_id=40 + index % 2))
+            db.commit()
+
+        self.as_user("Superintendent", 41, name="С.Бат")
+        self.assertEqual(client.put(f"/api/fuel/plans/{month}", json={"litres": 1}).status_code, 403)
+        self.assertEqual(client.get("/api/fuel/plans").json()[0]["litres"], 66000.0)
+
+        cons = client.get("/api/fuel/consumption", params={"from": (today - timedelta(days=6)).isoformat(), "to": today.isoformat()})
+        self.assertEqual(cons.status_code, 200, cons.text)
+        unit = next(u for u in cons.json()["units"] if u["code"] == "MT77-01")
+        self.assertEqual(unit["rate"], 43.0)
+        self.assertEqual(unit["vs_baseline_pct"], 34.4)
+        self.assertEqual(unit["flag"], "case")
+        self.assertEqual(client.get("/api/fuel/consumption", params={"from": "2026-01-01", "to": "2026-12-31"}).status_code, 422)
+
+        listed = client.get("/api/fuel/anomalies", params={"status": "active", "kind": "lph_above_baseline"})
+        self.assertEqual(listed.status_code, 200, listed.text)
+        case = next(a for a in listed.json()["items"] if a["subject_code"] == "MT77-01")
+        self.assertEqual(case["severity"], "high")
+        self.assertFalse(listed.json()["can_restrict"])
+
+        detail = client.get(f"/api/fuel/anomalies/{case['id']}")
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json()["explanation"]["causes"][0]["code"], "engine_fault")
+        self.assertEqual(len(detail.json()["records"]), 5)
+        record = detail.json()["records"][0]
+
+        self.assertEqual(client.post(f"/api/fuel/anomalies/{case['id']}/investigate").json()["status"], "investigating")
+        restricted = client.post(f"/api/fuel/anomalies/{case['id']}/close", json={
+            "kind": "explained", "reason": "engine_fault_fixed", "evidence_refs": [{"type": "transaction", "id": record["id"]}],
+            "visibility": "restricted",
+        })
+        self.assertEqual(restricted.status_code, 403, restricted.text)
+        closed = client.post(f"/api/fuel/anomalies/{case['id']}/close", json={
+            "kind": "explained", "reason": "engine_fault_fixed", "note": "Форсунк сольсон",
+            "evidence_refs": [{"type": "transaction", "id": record["id"]}],
+        })
+        self.assertEqual(closed.status_code, 200, closed.text)
+        self.assertEqual((closed.json()["status"], closed.json()["close_kind"]), ("closed", "explained"))
+
+        overview = client.get("/api/fuel/overview")
+        self.assertEqual(overview.status_code, 200, overview.text)
+        body = overview.json()
+        self.assertEqual(body["plan"]["litres"], 66000.0)
+        self.assertIn("counts", body["anomalies"])
+        self.assertIsNone(body["savings"])
+
+        # Viewers see the Overview but not the anomaly list; attendants use the phone.
+        self.as_user("Viewer", 42)
+        self.assertEqual(client.get("/api/fuel/overview").status_code, 200)
+        self.assertEqual(client.get("/api/fuel/anomalies").status_code, 403)
+        self.as_user("Fuel Attendant", 43)
+        self.assertEqual(client.get("/api/fuel/overview").status_code, 403)
+        self.assertEqual(client.get("/api/fuel/consumption").status_code, 403)
 
     def test_unlicensed_site_and_viewer_are_refused(self):
         self.as_user("Administrator", 21, company_id=2)

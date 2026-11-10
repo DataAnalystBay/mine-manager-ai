@@ -39,6 +39,8 @@ from app.routers import (
     fuel,
     fuel_stock,
     fuel_imports,
+    fuel_analysis,
+    fuel_anomalies,
 )
 
 
@@ -331,6 +333,8 @@ app.include_router(equipment.router)
 app.include_router(fuel.router)
 app.include_router(fuel_stock.router)
 app.include_router(fuel_imports.router)
+app.include_router(fuel_analysis.router)
+app.include_router(fuel_anomalies.router)
 
 
 # --------------------------------------------------

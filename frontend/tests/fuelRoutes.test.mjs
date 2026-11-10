@@ -123,3 +123,59 @@ test("Phase 1 strings survive the Phase 2 merge", async () => {
   assert.ok(fuelTranslations.MN.phone.newFill);
   assert.ok(fuelTranslations.EN.errors.over_tank_capacity);
 });
+
+/* Phase 3: overview, consumption, anomalies ------------------------- */
+
+test("Phase 3 pages are routed and grouped in the Fuel sidebar", async () => {
+  const [app, sidebar] = await Promise.all([read("../src/App.jsx"), read("../src/layout/Sidebar.jsx")]);
+  for (const child of ["fuel/first-day", "fuel/overview", "fuel/consumption", "fuel/anomalies"]) {
+    assert.match(app, new RegExp(`path=['"]${child.replaceAll("/", "\/")}['"]`));
+  }
+  assert.match(app, /path="fuel"\s*element={\s*<FuelHome \/>/);
+  for (const section of ["fuel.nav.operate", "fuel.nav.analyze", "fuel.nav.dataSetup"]) {
+    assert.match(sidebar, new RegExp(`sectionKey: "${section.replaceAll(".", "\.")}"`));
+  }
+  assert.match(sidebar, /path: "\/app\/fuel\/consumption"/);
+  assert.match(sidebar, /path: "\/app\/fuel\/anomalies"/);
+});
+
+test("every explanation, step and close reason code has Mongolian and English text", async () => {
+  const { fuelTranslations } = await import("../src/i18n/fuelTranslations.js");
+  const source = await read("../../backend/app/services/fuel/explanations.py");
+  const block = (name) => source.split(`${name}:`)[1].split("\n}\n")[0];
+  const causes = [...block("CAUSES").matchAll(/\(\s*"([a-z_]+)",\s*lambda/g)].map((m) => m[1]);
+  const confirms = [...block("CAUSES").matchAll(/,\s*"([a-z_]+)",?\s*\),/g)].map((m) => m[1]);
+  const steps = [...block("STEPS").matchAll(/"([a-z_0-9]+)"/g)].map((m) => m[1]); // includes the kind keys, skipped below
+  const reasons = [...block("CLOSE_REASONS").matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+  const dismiss = [...source.matchAll(/DISMISS_REASONS = \[([^\]]+)\]/g)].flatMap((m) => [...m[1].matchAll(/"([a-z_]+)"/g)].map((x) => x[1]));
+  assert.ok(causes.length >= 20 && confirms.length >= 15, `${causes.length} causes, ${confirms.length} confirms`);
+  const kinds = ["stock_variance", "lph_above_baseline", "possible_duplicate", "meter_problem", "delivery_difference", "late_entry", "missing_dip"];
+  for (const lang of ["EN", "MN"]) {
+    const anom = fuelTranslations[lang].anom;
+    for (const code of causes) assert.equal(anom.causes[code]?.length, 2, `${lang} cause ${code}`);
+    for (const code of confirms) assert.ok(anom.confirm[code], `${lang} confirm ${code}`);
+    for (const code of steps.filter((s) => !kinds.includes(s))) assert.ok(anom.steps[code], `${lang} step ${code}`);
+    for (const code of [...reasons.filter((r) => !kinds.includes(r)), ...dismiss, "unexplained_watch", "condition_gone"]) {
+      assert.ok(anom.reasons[code], `${lang} reason ${code}`);
+    }
+    for (const kind of kinds) assert.ok(anom.kinds[kind], `${lang} kind ${kind}`);
+  }
+  assert.equal(fuelTranslations.MN.nav.anomalies, "Хэвийн бус байдал ба AI");
+});
+
+test("Phase 3 rule codes returned by the backend have messages", async () => {
+  const { fuelTranslations } = await import("../src/i18n/fuelTranslations.js");
+  for (const code of [
+    "close_reason_invalid",
+    "close_note_required",
+    "close_evidence_required",
+    "evidence_invalid",
+    "visibility_forbidden",
+    "anomaly_closed",
+    "baseline_reason_required",
+    "range_too_long",
+  ]) {
+    assert.ok(fuelTranslations.EN.errors[code], code);
+    assert.ok(fuelTranslations.MN.errors[code], code);
+  }
+});

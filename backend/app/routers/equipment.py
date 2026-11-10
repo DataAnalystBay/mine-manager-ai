@@ -18,6 +18,7 @@ from app.schemas.equipment import (
 from app.services.audit_log_service import log_audit
 from app.services.equipment_service import (
     create_equipment,
+    get_equipment,
     list_equipment,
     update_equipment,
 )
@@ -87,7 +88,14 @@ def edit_equipment(
     current_user: User = Depends(require_administrator),
 ):
     tenant = resolve_authenticated_tenant(db=db, current_user=current_user)
+    previous = get_equipment(db, tenant, equipment_id).baseline_lph
+    previous = float(previous) if previous is not None else None
     row = update_equipment(db, tenant, equipment_id, data)
-    fields = ", ".join(sorted(data.model_dump(exclude_unset=True)))
-    _audit(db, current_user, "UPDATE_EQUIPMENT", row.id, row.code, f"Updated {row.code}: {fields}")
+    changes = data.model_dump(exclude_unset=True)
+    reason = changes.pop("baseline_reason", None)
+    fields = ", ".join(sorted(changes))
+    description = f"Updated {row.code}: {fields}"
+    if "baseline_lph" in changes:
+        description += f"; baseline {previous} -> {changes['baseline_lph']} L/h ({reason or 'no reason'})"
+    _audit(db, current_user, "UPDATE_EQUIPMENT", row.id, row.code, description)
     return row

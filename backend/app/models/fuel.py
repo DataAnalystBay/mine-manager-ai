@@ -549,3 +549,121 @@ class FuelImportAlias(Base):
         nullable=False,
         server_default=func.now(),
     )
+
+
+ANOMALY_KINDS = (
+    "stock_variance",
+    "lph_above_baseline",
+    "possible_duplicate",
+    "meter_problem",
+    "delivery_difference",
+    "late_entry",
+    "missing_dip",
+)
+
+ANOMALY_STATUSES = ("open", "investigating", "closed")
+
+
+class FuelAnomaly(Base):
+    """Something that looks wrong (board 05) and how it was closed (board 11).
+
+    Detection upserts by `key`, so running it again never duplicates a
+    case. Titles are stored as a kind plus numbers (`params`) and
+    translated in the browser; no person is named in them.
+    """
+
+    __tablename__ = "fuel_anomalies"
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "mine_id", "key", name="uq_fuel_anomalies_tenant_key"),
+        Index("ix_fuel_anomalies_tenant_status", "company_id", "mine_id", "status"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    kind = Column(String(30), nullable=False)
+    key = Column(String(120), nullable=False)
+    severity = Column(String(10), nullable=False, default="medium")  # high | medium | low
+    status = Column(String(20), nullable=False, default="open")
+
+    # equipment | tank | transaction | day
+    subject_type = Column(String(20), nullable=False)
+    subject_id = Column(Integer, nullable=True)
+    subject_code = Column(String(60), nullable=True)
+
+    params = Column(JSON, nullable=False, default=dict)
+    evidence = Column(JSON, nullable=False, default=dict)
+    est_litres = Column(Numeric(12, 1), nullable=True)
+    est_cost = Column(Numeric(14, 0), nullable=True)
+    rule = Column(String(60), nullable=False)
+
+    first_day = Column(Date, nullable=False)
+    detected_at = Column(DateTime(timezone=True), nullable=False)
+    last_seen_at = Column(DateTime(timezone=True), nullable=False)
+
+    # explained | dismissed | resolved (record corrected, condition gone)
+    close_kind = Column(String(20), nullable=True)
+    close_reason = Column(String(40), nullable=True)
+    close_note = Column(Text, nullable=True)
+    evidence_refs = Column(JSON, nullable=True)
+    closed_by_id = Column(Integer, nullable=True)
+    closed_by_name = Column(String(255), nullable=True)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
+
+    # team | restricted (Mine Manager and above only)
+    visibility = Column(String(20), nullable=False, default="team")
+    history = Column(JSON, nullable=False, default=list)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class FuelMonthlyPlan(Base):
+    """Planned litres for a month, entered by an administrator."""
+
+    __tablename__ = "fuel_monthly_plans"
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "mine_id", "month", name="uq_fuel_monthly_plans_tenant_month"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    month = Column(Date, nullable=False)  # first day of the month
+    litres = Column(Numeric(14, 1), nullable=False)
+    set_by_name = Column(String(255), nullable=True)
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )

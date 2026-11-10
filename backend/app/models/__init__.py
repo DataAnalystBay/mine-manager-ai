@@ -13,8 +13,10 @@ from app.models.public_lead import PublicLead
 from app.models.module_license import MineModule
 from app.models.equipment import Equipment
 from app.models.fuel import (
+    FuelAnomaly,
     FuelImportAlias,
     FuelImportBatch,
+    FuelMonthlyPlan,
     FuelPrice,
     FuelSettings,
     FuelShiftClose,
@@ -27,7 +29,9 @@ from app.models.fuel import (
 
 
 __all__ = [
+    "FuelAnomaly",
     "FuelImportAlias",
+    "FuelMonthlyPlan",
     "FuelImportBatch",
     "FuelShiftClose",
     "MineModule",

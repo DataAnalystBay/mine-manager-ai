@@ -214,3 +214,38 @@ export const downloadImportTemplate = async (dataset) => {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+
+/* Phase 3: overview, consumption, anomalies, plans ----------------- */
+
+export const getOverview = (month) =>
+  data(client.get("/fuel/overview", { params: month ? { month } : {}, timeout: 60000 }));
+
+export const getConsumption = ({ from, to, equipmentClass } = {}) =>
+  data(
+    client.get("/fuel/consumption", {
+      params: {
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+        ...(equipmentClass ? { class: equipmentClass } : {}),
+      },
+      timeout: 60000,
+    })
+  );
+
+export const getBaselines = () => data(client.get("/fuel/baselines", { timeout: 60000 }));
+
+export const listPlans = () => data(client.get("/fuel/plans"));
+
+export const setPlan = (month, litres) =>
+  data(client.put(`/fuel/plans/${month}`, { litres }));
+
+export const listAnomalies = (params = {}) =>
+  data(client.get("/fuel/anomalies", { params, timeout: 60000 }));
+
+export const getAnomaly = (id) => data(client.get(`/fuel/anomalies/${id}`));
+
+export const investigateAnomaly = (id) =>
+  data(client.post(`/fuel/anomalies/${id}/investigate`));
+
+export const closeAnomaly = (id, body) =>
+  data(client.post(`/fuel/anomalies/${id}/close`, body));

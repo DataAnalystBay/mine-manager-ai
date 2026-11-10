@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Dialog, DialogContent, DialogTitle } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 
 import {
   createTransfer,
   getStockSummary,
+  investigateAnomaly,
+  listAnomalies,
   getTankReconciliationHistory,
   listDeliveries,
   listTanks,
 } from "../../api/fuelApi";
 import useAuth from "../../hooks/useAuth";
-import { canRecordFuel } from "../../utils/fuelRoles";
+import { canCorrectFuel, canRecordFuel } from "../../utils/fuelRoles";
 import DeliveryForm from "./DeliveryForm";
 import useFuelText from "./useFuelText";
 import "./fuel.css";
@@ -182,10 +184,57 @@ function TankCard({ tank, selected, onSelect, t, n, dateTime }) {
   );
 }
 
+/* Board 03 → 05/11: the stock-variance case behind an outside-tolerance day. */
+function TankCaseActions({ tankId, date, t }) {
+  const navigate = useNavigate();
+  const [state, setState] = useState({ key: null, item: null });
+  const key = `${tankId}:${date}`;
+
+  useEffect(() => {
+    let active = true;
+    listAnomalies({ kind: "stock_variance", subject_id: tankId })
+      .then((data) => {
+        const item = (data.items || []).find((a) => a.params?.date === date) || null;
+        if (active) setState({ key, item });
+      })
+      .catch(() => active && setState({ key, item: null }));
+    return () => {
+      active = false;
+    };
+  }, [key, tankId, date]);
+
+  const item = state.key === key ? state.item : null;
+  if (!item) return null;
+  if (item.status === "closed") {
+    return (
+      <div className="fuel-header__row">
+        <span className="fuel-pill is-green">{t(`anom.reasons.${item.close_reason}`)}</span>
+        <Link to={`/app/fuel/anomalies?id=${item.id}`} style={{ fontWeight: 800, fontSize: 13 }}>{t("anom.statuses.closed")}</Link>
+      </div>
+    );
+  }
+
+  const investigate = async () => {
+    try {
+      if (item.status === "open") await investigateAnomaly(item.id);
+    } finally {
+      navigate(`/app/fuel/anomalies?id=${item.id}`);
+    }
+  };
+
+  return (
+    <div className="fuel-header__row">
+      <button type="button" className="fuel-btn" onClick={investigate}>{t("tanks.openInvestigation")}</button>
+      <Link className="fuel-btn" to={`/app/fuel/anomalies?id=${item.id}&close=explained`}>{t("anom.closeExplained")}</Link>
+    </div>
+  );
+}
+
 function FuelTanks() {
   const { t, raw, n, day, dateTime, errorText } = useFuelText();
   const { user } = useAuth();
   const canRecord = canRecordFuel(user?.role);
+  const canInvestigate = canCorrectFuel(user?.role);
 
   const [summary, setSummary] = useState(null);
   const [tanks, setTanks] = useState([]);
@@ -355,10 +404,7 @@ function FuelTanks() {
                     <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, lineHeight: 1.6, color: "#334155" }}>
                       {(raw("tanks.checks") || []).map((item) => <li key={item}>{item}</li>)}
                     </ul>
-                    <div className="fuel-header__row">
-                      <button type="button" className="fuel-btn" disabled>{t("tanks.openInvestigation")}</button>
-                      <span className="fuel-pill is-gray">{t("tanks.phase3")}</span>
-                    </div>
+                    {canInvestigate ? <TankCaseActions tankId={activeId} date={latest.date} t={t} /> : null}
                   </div>
                 ) : null}
               </>

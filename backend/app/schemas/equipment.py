@@ -50,6 +50,8 @@ class EquipmentUpdate(BaseModel):
     usage_meter: Optional[UsageMeter] = None
     baseline_lph: Optional[float] = Field(default=None, gt=0, le=10000)
     baseline_source: Optional[BaselineSource] = None
+    # Phase 3: changing a baseline needs a reason (kept in the audit log).
+    baseline_reason: Optional[str] = Field(default=None, max_length=500)
     telematics_ref: Optional[str] = Field(default=None, max_length=120)
     is_active: Optional[bool] = None
 

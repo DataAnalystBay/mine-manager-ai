@@ -6,10 +6,13 @@ import {
   createEquipment,
   createPrice,
   createTank,
+  getBaselines,
   getSettings,
   listEquipment,
+  listPlans,
   listPrices,
   listTanks,
+  setPlan,
   updateEquipment,
   updateSettings,
   updateTank,
@@ -65,8 +68,10 @@ function EquipmentForm({ initial, onClose, onSaved }) {
     usage_meter: initial?.usage_meter || "hours",
     baseline_lph: initial?.baseline_lph ?? "",
     baseline_source: initial?.baseline_source || "manufacturer",
+    baseline_reason: "",
     is_active: initial?.is_active ?? true,
   }));
+  const baselineChanged = Boolean(initial) && emptyOr(form.baseline_lph) !== (initial.baseline_lph ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -88,7 +93,11 @@ function EquipmentForm({ initial, onClose, onSaved }) {
     };
     try {
       if (initial) {
-        await updateEquipment(initial.id, { ...body, is_active: form.is_active });
+        await updateEquipment(initial.id, {
+          ...body,
+          is_active: form.is_active,
+          ...(baselineChanged ? { baseline_reason: form.baseline_reason } : {}),
+        });
       } else {
         await createEquipment(body);
       }
@@ -134,6 +143,12 @@ function EquipmentForm({ initial, onClose, onSaved }) {
                 {["manufacturer", "history", "manual"].map((s) => <option key={s} value={s}>{t(`setup.baselineSources.${s}`)}</option>)}
               </select>
             </label>
+            {baselineChanged ? (
+              <label className="fuel-field" style={{ gridColumn: "1 / -1" }}>{t("baseline.reason")}
+                <input className="fuel-input" required minLength={3} maxLength={500} value={form.baseline_reason} onChange={set("baseline_reason")} />
+                <span className="fuel-note" style={{ margin: 0, fontWeight: 600 }}>{t("baseline.reasonHint")}</span>
+              </label>
+            ) : null}
             {initial ? (
               <label className="fuel-check">
                 <input type="checkbox" checked={form.is_active} onChange={set("is_active")} />
@@ -156,10 +171,14 @@ function EquipmentTab({ isAdmin }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
   const [dialog, setDialog] = useState({ open: false, initial: null });
+  const [baselines, setBaselines] = useState(null);
 
   const load = useCallback(() => {
     listEquipment().then(setRows).catch((err) => setError(errorText(err)));
+    getBaselines().then(setBaselines).catch(() => setBaselines(null));
   }, [errorText]);
+
+  const unitBaseline = (id) => baselines?.units?.find((u) => u.equipment_id === id) || null;
 
   useEffect(() => { load(); }, [load]);
 
@@ -175,6 +194,19 @@ function EquipmentTab({ isAdmin }) {
         ) : null}
       </div>
       {error ? <div role="alert" className="fuel-alert is-red">{error}</div> : null}
+      {baselines && Object.keys(baselines.classes || {}).length ? (
+        <div className="fuel-card" style={{ gap: 8 }}>
+          <h3 className="fuel-section-title" style={{ margin: 0, fontSize: 15 }}>{t("baseline.classTitle")}</h3>
+          <div className="fuel-header__row" style={{ gap: 8 }}>
+            {Object.entries(baselines.classes).map(([cls, info]) => (
+              <span key={cls} className="fuel-pill is-gray">
+                {t(`classes.${cls}`)}: {info.value !== null ? `${n(info.value, 1)} ${t("units.lph")}` : t("baseline.notEnough", { n: info.rates, min: baselines.min_rates })}
+              </span>
+            ))}
+          </div>
+          <p className="fuel-note" style={{ margin: 0 }}>{t("baseline.classNote")}</p>
+        </div>
+      ) : null}
       {rows && rows.length === 0 ? <div className="fuel-empty">{t("setup.equipmentEmpty")}</div> : null}
       {rows && rows.length > 0 ? (
         <div className="fuel-table-wrap">
@@ -200,7 +232,11 @@ function EquipmentTab({ isAdmin }) {
                   <td>{t(`classes.${row.equipment_class}`)}</td>
                   <td className="is-num">{row.fuel_tank_l ? `${n(row.fuel_tank_l)} ${t("units.l")}` : "—"}</td>
                   <td className="is-num">
-                    {row.baseline_lph ? `${n(row.baseline_lph)} ${row.usage_meter === "km" ? t("units.l100") : t("units.lph")}` : "—"}
+                    {row.baseline_lph
+                      ? `${n(row.baseline_lph)} ${row.usage_meter === "km" ? t("units.l100") : t("units.lph")}`
+                      : unitBaseline(row.id)?.baseline
+                        ? <span title={t("cons.sources_baseline.history")}>{n(unitBaseline(row.id).baseline, 1)} {t("units.lph")} <span className="fuel-row-sub">{t("cons.sources_baseline.history")}</span></span>
+                        : "—"}
                   </td>
                   <td>{t(`setup.meters.${row.usage_meter}`)}</td>
                   <td>{row.telematics_ref || t("setup.notConnected")}</td>
@@ -525,6 +561,7 @@ function RulesTab({ isAdmin }) {
   };
 
   return (
+    <div className="fuel-stack">
     <form className="fuel-card" onSubmit={save} style={{ maxWidth: 720 }}>
       <h2 className="fuel-section-title">{t("setup.tabs.rules")}</h2>
       <div className="fuel-form-grid">
@@ -557,6 +594,93 @@ function RulesTab({ isAdmin }) {
         <div><button type="submit" className="fuel-btn is-primary" disabled={saving}>{saving ? t("common.saving") : t("common.save")}</button></div>
       ) : null}
     </form>
+    <PlanCard isAdmin={isAdmin} />
+    </div>
+  );
+}
+
+function PlanCard({ isAdmin }) {
+  const { t, n, localInput, errorText } = useFuelText();
+  const [plans, setPlans] = useState(null);
+  const [month, setMonth] = useState(() => localInput().slice(0, 7));
+  const [litres, setLitres] = useState("");
+  const [message, setMessage] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(() => {
+    listPlans().then(setPlans).catch(() => setPlans([]));
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    try {
+      await setPlan(month, Number(litres));
+      setMessage({ kind: "ok", text: t("plan.saved", { month }) });
+      setLitres("");
+      load();
+    } catch (err) {
+      setMessage({ kind: "error", text: errorText(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (planMonth) => {
+    setMessage(null);
+    try {
+      await setPlan(planMonth, null);
+      load();
+    } catch (err) {
+      setMessage({ kind: "error", text: errorText(err) });
+    }
+  };
+
+  return (
+    <div className="fuel-card" style={{ maxWidth: 720 }}>
+      <h2 className="fuel-section-title">{t("plan.title")}</h2>
+      <p className="fuel-note" style={{ margin: 0 }}>{t("plan.note")}</p>
+      {isAdmin ? (
+        <form className="fuel-form-grid" onSubmit={save} style={{ alignItems: "end" }}>
+          <label className="fuel-field">{t("plan.month")}
+            <input className="fuel-input" type="month" required value={month} onChange={(e) => setMonth(e.target.value)} />
+          </label>
+          <label className="fuel-field">{t("plan.litres")}
+            <input className="fuel-input" type="number" required min="1" step="1" value={litres} onChange={(e) => setLitres(e.target.value)} />
+          </label>
+          <div><button type="submit" className="fuel-btn is-primary" disabled={saving}>{saving ? t("common.saving") : t("plan.save")}</button></div>
+        </form>
+      ) : null}
+      <Message message={message} />
+      {plans && plans.length === 0 ? <div className="fuel-empty">{t("plan.none")}</div> : null}
+      {plans && plans.length > 0 ? (
+        <table className="fuel-table" style={{ minWidth: 0 }}>
+          <thead>
+            <tr>
+              <th>{t("plan.cols.month")}</th>
+              <th className="is-num">{t("plan.cols.litres")}</th>
+              <th>{t("plan.cols.by")}</th>
+              {isAdmin ? <th /> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {plans.map((plan) => (
+              <tr key={plan.month}>
+                <td>{plan.month}</td>
+                <td className="is-num">{n(plan.litres, 0)}</td>
+                <td>{plan.set_by_name || "—"}</td>
+                {isAdmin ? (
+                  <td><button type="button" className="fuel-btn is-small is-link" onClick={() => remove(plan.month)}>{t("plan.remove")}</button></td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </div>
   );
 }
 
@@ -571,7 +695,7 @@ function PermissionsTab() {
   ];
   const sources = [
     ["manual", "on"],
-    ["excel", "phase2"],
+    ["excel", "on"],
     ["wialon", "phase2"],
     ["gauge", "phase2"],
     ["dispenser", "phase2"],

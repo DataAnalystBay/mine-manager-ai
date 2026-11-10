@@ -102,6 +102,23 @@ def update_equipment(
 ) -> Equipment:
     row = get_equipment(db, tenant, equipment_id)
     changes = data.model_dump(exclude_unset=True)
+    reason = (changes.pop("baseline_reason", None) or "").strip()
+
+    baseline_changed = (
+        "baseline_lph" in changes
+        and (row.baseline_lph is None) != (changes["baseline_lph"] is None)
+        or (
+            "baseline_lph" in changes
+            and row.baseline_lph is not None
+            and changes["baseline_lph"] is not None
+            and float(row.baseline_lph) != float(changes["baseline_lph"])
+        )
+    )
+    if baseline_changed and len(reason) < 3:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "baseline_reason_required", "message": "Give a reason for changing the baseline"},
+        )
 
     if "code" in changes and _code_taken(db, tenant, changes["code"], exclude_id=row.id):
         raise HTTPException(

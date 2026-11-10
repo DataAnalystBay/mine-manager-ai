@@ -86,6 +86,22 @@ const FuelTanks = lazy(
   () => import("./pages/fuel/FuelTanks")
 );
 
+const FuelHome = lazy(
+  () => import("./pages/fuel/FuelHome")
+);
+
+const FuelOverview = lazy(
+  () => import("./pages/fuel/FuelOverview")
+);
+
+const FuelConsumption = lazy(
+  () => import("./pages/fuel/FuelConsumption")
+);
+
+const FuelAnomalies = lazy(
+  () => import("./pages/fuel/FuelAnomalies")
+);
+
 const FuelImport = lazy(
   () => import("./pages/fuel/FuelImport")
 );
@@ -446,7 +462,39 @@ function App() {
               <Route
                 path="fuel"
                 element={
+                  <FuelHome />
+                }
+              />
+
+
+              <Route
+                path="fuel/first-day"
+                element={
                   <FuelFirstDay />
+                }
+              />
+
+
+              <Route
+                path="fuel/overview"
+                element={
+                  <FuelOverview />
+                }
+              />
+
+
+              <Route
+                path="fuel/consumption"
+                element={
+                  <FuelConsumption />
+                }
+              />
+
+
+              <Route
+                path="fuel/anomalies"
+                element={
+                  <FuelAnomalies />
                 }
               />
 

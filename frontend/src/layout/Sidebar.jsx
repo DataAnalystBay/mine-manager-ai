@@ -5,6 +5,7 @@ import {
 } from "@mui/material";
 
 import {
+  Fragment,
   useState,
 } from "react";
 
@@ -93,6 +94,8 @@ import TuneIcon
 import PhoneAndroidIcon
   from "@mui/icons-material/PhoneAndroid";
 import PropaneTankOutlinedIcon from "@mui/icons-material/PropaneTankOutlined";
+import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
+import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
 
 import KeyboardArrowDownIcon
@@ -116,7 +119,8 @@ import {
    ============================================================ */
 
 /*
- * Fuel Management navigation (Target Design canvas v17).
+ * Fuel Management navigation (Target Design canvas v17), in three
+ * groups: Operate (01–03), Analyse & act (04–05), Data & setup (07–08).
  * Only pages that exist are listed; later phases add the rest.
  */
 const fuelNavItems = [
@@ -125,6 +129,7 @@ const fuelNavItems = [
     path: "/app/fuel",
     icon: LocalGasStationIcon,
     end: true,
+    sectionKey: "fuel.nav.operate",
   },
   {
     labelKey: "fuel.nav.transactions",
@@ -137,9 +142,21 @@ const fuelNavItems = [
     icon: PropaneTankOutlinedIcon,
   },
   {
+    labelKey: "fuel.nav.consumption",
+    path: "/app/fuel/consumption",
+    icon: InsightsOutlinedIcon,
+    sectionKey: "fuel.nav.analyze",
+  },
+  {
+    labelKey: "fuel.nav.anomalies",
+    path: "/app/fuel/anomalies",
+    icon: ReportProblemOutlinedIcon,
+  },
+  {
     labelKey: "fuel.nav.import",
     path: "/app/fuel/import",
     icon: UploadFileOutlinedIcon,
+    sectionKey: "fuel.nav.dataSetup",
   },
   {
     labelKey: "fuel.nav.setup",
@@ -868,11 +885,23 @@ function Sidebar({ onNavigate }) {
 
 
               return (
+                <Fragment key={item.path}>
+                {item.sectionKey ? (
+                  <Box
+                    sx={{
+                      px: 2,
+                      pt: 1.2,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      letterSpacing: "0.08em",
+                      color: sidebarMutedText,
+                      opacity: 0.75,
+                    }}
+                  >
+                    {t(item.sectionKey)}
+                  </Box>
+                ) : null}
                 <Box
-                  key={
-                    item.path
-                  }
-
                   component={
                     NavLink
                   }
@@ -1045,6 +1074,7 @@ function Sidebar({ onNavigate }) {
                   </Box>
 
                 </Box>
+                </Fragment>
               );
             }
           )
