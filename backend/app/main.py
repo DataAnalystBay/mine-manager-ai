@@ -34,6 +34,9 @@ from app.routers import (
     deployment_readiness,
     support_diagnostics,
     public_leads,
+    modules,
+    equipment,
+    fuel,
 )
 
 
@@ -318,6 +321,12 @@ app.include_router(
 app.include_router(
     support_diagnostics.router
 )
+
+
+# Module licensing, shared equipment registry and Fuel Management
+app.include_router(modules.router)
+app.include_router(equipment.router)
+app.include_router(fuel.router)
 
 
 # --------------------------------------------------

@@ -10,8 +10,12 @@ import {
 
 import {
   NavLink,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
+
+import ModuleSwitcher
+  from "./ModuleSwitcher";
 
 import {
   useConfig,
@@ -77,6 +81,18 @@ import LanguageIcon
 import LogoutIcon
   from "@mui/icons-material/Logout";
 
+import LocalGasStationIcon
+  from "@mui/icons-material/LocalGasStation";
+
+import ReceiptLongIcon
+  from "@mui/icons-material/ReceiptLong";
+
+import TuneIcon
+  from "@mui/icons-material/Tune";
+
+import PhoneAndroidIcon
+  from "@mui/icons-material/PhoneAndroid";
+
 import KeyboardArrowDownIcon
   from "@mui/icons-material/KeyboardArrowDown";
 
@@ -96,6 +112,35 @@ import {
 /* ============================================================
    Navigation Configuration
    ============================================================ */
+
+/*
+ * Fuel Management navigation (Target Design canvas v17).
+ * Only pages that exist are listed; later phases add the rest.
+ */
+const fuelNavItems = [
+  {
+    labelKey: "fuel.nav.home",
+    path: "/app/fuel",
+    icon: LocalGasStationIcon,
+    end: true,
+  },
+  {
+    labelKey: "fuel.nav.transactions",
+    path: "/app/fuel/transactions",
+    icon: ReceiptLongIcon,
+  },
+  {
+    labelKey: "fuel.nav.setup",
+    path: "/app/fuel/setup",
+    icon: TuneIcon,
+  },
+  {
+    labelKey: "fuel.nav.phone",
+    path: "/app/fuel/phone/new",
+    icon: PhoneAndroidIcon,
+  },
+];
+
 
 const navItems = [
   {
@@ -285,6 +330,7 @@ const LOCALIZED_ROLE_KEYS = new Set([
   "generalManager",
   "mineManager",
   "superintendent",
+  "fuelAttendant",
   "viewer",
 ]);
 
@@ -376,8 +422,16 @@ function Sidebar({ onNavigate }) {
     "Administrator";
 
 
+  const location =
+    useLocation();
+
+  const isFuelArea =
+    location.pathname.startsWith(
+      "/app/fuel"
+    );
+
   const visibleNavItems =
-    navItems.filter(
+    (isFuelArea ? fuelNavItems : navItems).filter(
       (item) =>
         !item.adminOnly ||
         isAdministrator
@@ -761,6 +815,17 @@ function Sidebar({ onNavigate }) {
 
 
       {/* ====================================================
+          Module switcher (only when more than Core is licensed)
+          ==================================================== */}
+
+      <ModuleSwitcher
+        onNavigate={
+          onNavigate
+        }
+      />
+
+
+      {/* ====================================================
           Navigation
           ==================================================== */}
 
@@ -805,6 +870,7 @@ function Sidebar({ onNavigate }) {
                   }
 
                   end={
+                    item.end ??
                     item.path ===
                     "/app"
                   }

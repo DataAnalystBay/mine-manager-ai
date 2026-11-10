@@ -10,9 +10,29 @@ from app.models.executive_action import ExecutiveAction
 from app.models.report_history import ReportHistory
 from app.models.audit_log import AuditLog
 from app.models.public_lead import PublicLead
+from app.models.module_license import MineModule
+from app.models.equipment import Equipment
+from app.models.fuel import (
+    FuelPrice,
+    FuelSettings,
+    FuelTank,
+    FuelTankCalibration,
+    FuelTankDip,
+    FuelTransaction,
+    FuelTransactionRevision,
+)
 
 
 __all__ = [
+    "MineModule",
+    "Equipment",
+    "FuelPrice",
+    "FuelSettings",
+    "FuelTank",
+    "FuelTankCalibration",
+    "FuelTankDip",
+    "FuelTransaction",
+    "FuelTransactionRevision",
     "User",
     "Company",
     "CompanySettings",

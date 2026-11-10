@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 import { getCurrentUser } from "../api/authApi";
 import { dashboardCache } from "../services/dashboardCache";
+import { resetModulesCache } from "../hooks/useModules";
 
 const AuthContext = createContext();
 
@@ -53,6 +54,7 @@ export const AuthProvider = ({ children }) => {
 
     const login = (token, userData) => {
         setSessionId(dashboardCache.resetSession());
+        resetModulesCache();
 
         localStorage.setItem("access_token", token);
 
@@ -67,6 +69,7 @@ export const AuthProvider = ({ children }) => {
 
     const logout = () => {
         setSessionId(dashboardCache.resetSession());
+        resetModulesCache();
 
         localStorage.removeItem("access_token");
 

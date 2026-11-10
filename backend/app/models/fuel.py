@@ -1,0 +1,403 @@
+"""
+Fuel Management data model (Phase 1: foundation + recording).
+
+Every table is scoped by company_id + mine_id. Users live in the
+public schema; fuel rows keep the acting user's id and a name
+snapshot instead of a foreign key, so records stay readable even
+if a user is removed later.
+
+Measurement rule from the Target Design: dispensed fuel, consumed
+fuel and tank inventory are separate measurements. This module
+stores dispensing (fuel_transactions) and inventory (fuel_tank_dips)
+separately and never derives one from the other.
+"""
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.sql import func
+
+from app.database import Base
+
+
+TANK_KINDS = ("storage", "service", "bowser")
+
+TRANSACTION_TYPES = ("fill", "delivery", "transfer")
+
+TRANSACTION_SOURCES = ("web", "phone", "excel", "api")
+
+TRANSACTION_STATUSES = (
+    "validated",
+    "needs_review",
+    "corrected",
+    "void",
+)
+
+
+class _Timestamps:
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class FuelTank(_Timestamps, Base):
+    __tablename__ = "fuel_tanks"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "mine_id", "code",
+            name="uq_fuel_tanks_tenant_code",
+        ),
+        Index("ix_fuel_tanks_tenant", "company_id", "mine_id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    code = Column(String(50), nullable=False)
+    name = Column(String(120), nullable=True)
+
+    # storage | service | bowser
+    kind = Column(String(20), nullable=False, default="storage")
+
+    capacity_l = Column(Numeric(12, 1), nullable=False)
+
+    is_active = Column(Boolean, nullable=False, default=True)
+
+
+class FuelTankCalibration(_Timestamps, Base):
+    """
+    Calibration chart: converts a dipstick reading in cm to
+    litres. Each upload is a new version; only one is current.
+    """
+
+    __tablename__ = "fuel_tank_calibrations"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tank_id", "version",
+            name="uq_fuel_tank_calibrations_tank_version",
+        ),
+        Index(
+            "ix_fuel_tank_calibrations_tenant",
+            "company_id", "mine_id",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    tank_id = Column(
+        Integer,
+        ForeignKey("fuel_tanks.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    version = Column(Integer, nullable=False)
+
+    # [[cm, litres], ...] sorted by cm ascending.
+    points = Column(JSON, nullable=False)
+
+    is_current = Column(Boolean, nullable=False, default=True)
+
+    uploaded_by_user_id = Column(Integer, nullable=True)
+    uploaded_by_name = Column(String(255), nullable=True)
+
+
+class FuelPrice(_Timestamps, Base):
+    """One site price per fuel type, each with an effective date."""
+
+    __tablename__ = "fuel_prices"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "mine_id", "fuel_type", "effective_from",
+            name="uq_fuel_prices_tenant_type_date",
+        ),
+        Index("ix_fuel_prices_tenant", "company_id", "mine_id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    fuel_type = Column(String(30), nullable=False, default="diesel")
+    price_per_l = Column(Numeric(12, 2), nullable=False)
+    effective_from = Column(Date, nullable=False)
+
+    created_by_user_id = Column(Integer, nullable=True)
+    created_by_name = Column(String(255), nullable=True)
+
+
+class FuelSettings(_Timestamps, Base):
+    """Rules and tolerances for one mine (Target Design board 08)."""
+
+    __tablename__ = "fuel_settings"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "mine_id",
+            name="uq_fuel_settings_tenant",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    stock_tolerance_pct = Column(Numeric(5, 2), nullable=False, default=0.5)
+    lph_alert_pct = Column(Numeric(5, 1), nullable=False, default=15)
+    lph_alert_days = Column(Integer, nullable=False, default=3)
+    duplicate_window_min = Column(Integer, nullable=False, default=10)
+    late_entry_hours = Column(Integer, nullable=False, default=24)
+    savings_min_days_after = Column(Integer, nullable=False, default=7)
+    operator_pin_required = Column(Boolean, nullable=False, default=False)
+    timezone = Column(String(50), nullable=False, default="Asia/Ulaanbaatar")
+
+
+class FuelTransaction(_Timestamps, Base):
+    """
+    Every litre in and out: fills (tank -> machine), deliveries
+    (supplier -> tank) and transfers (tank -> tank).
+
+    Phase 1 records fills. Delivery and transfer columns exist so
+    Phase 2 needs no schema change for them.
+    """
+
+    __tablename__ = "fuel_transactions"
+
+    __table_args__ = (
+        Index("ix_fuel_transactions_tenant", "company_id", "mine_id"),
+        Index(
+            "ix_fuel_transactions_tenant_time",
+            "company_id", "mine_id", "occurred_at",
+        ),
+        Index(
+            "ix_fuel_transactions_equipment_time",
+            "equipment_id", "occurred_at",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    # fill | delivery | transfer
+    txn_type = Column(String(20), nullable=False, default="fill")
+
+    occurred_at = Column(DateTime(timezone=True), nullable=False)
+
+    equipment_id = Column(
+        Integer,
+        ForeignKey("equipment.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+
+    # Source tank for fills and transfers, receiving tank for
+    # deliveries.
+    tank_id = Column(
+        Integer,
+        ForeignKey("fuel_tanks.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+
+    dest_tank_id = Column(
+        Integer,
+        ForeignKey("fuel_tanks.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+
+    litres = Column(Numeric(12, 1), nullable=False)
+
+    hour_meter = Column(Numeric(12, 1), nullable=True)
+    odometer = Column(Numeric(12, 1), nullable=True)
+
+    # The attendant ticked "meter broken": the fill is kept but is
+    # left out of litres-per-hour calculations.
+    meter_broken = Column(Boolean, nullable=False, default=False)
+
+    operator_ref = Column(String(120), nullable=True)
+
+    # Delivery fields (Phase 2).
+    supplier = Column(String(120), nullable=True)
+    reference = Column(String(120), nullable=True)
+    invoiced_l = Column(Numeric(12, 1), nullable=True)
+    fuel_temperature_c = Column(Numeric(5, 1), nullable=True)
+
+    attendant_user_id = Column(Integer, nullable=True)
+    attendant_name = Column(String(255), nullable=True)
+
+    # web | phone | excel | api
+    source = Column(String(20), nullable=False, default="web")
+
+    import_batch_id = Column(Integer, nullable=True)
+
+    # validated | needs_review | corrected | void
+    status = Column(String(20), nullable=False, default="validated")
+
+    # List of rule codes raised when the record was saved, e.g.
+    # ["possible_duplicate", "late_entry"].
+    flags = Column(JSON, nullable=False, default=list)
+
+    note = Column(Text, nullable=True)
+
+    created_by_user_id = Column(Integer, nullable=True)
+
+
+class FuelTransactionRevision(Base):
+    """
+    Correction history. The first correction stores the original
+    values in `before`, so nothing is ever lost.
+    """
+
+    __tablename__ = "fuel_transaction_revisions"
+
+    __table_args__ = (
+        Index(
+            "ix_fuel_transaction_revisions_tenant",
+            "company_id", "mine_id",
+        ),
+        Index(
+            "ix_fuel_transaction_revisions_transaction",
+            "transaction_id",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    transaction_id = Column(
+        Integer,
+        ForeignKey("fuel_transactions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    reason = Column(Text, nullable=False)
+    before = Column(JSON, nullable=False)
+    after = Column(JSON, nullable=False)
+
+    changed_by_user_id = Column(Integer, nullable=True)
+    changed_by_name = Column(String(255), nullable=True)
+
+    changed_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
+class FuelTankDip(_Timestamps, Base):
+    """A measured tank reading (inventory), kept apart from dispensing."""
+
+    __tablename__ = "fuel_tank_dips"
+
+    __table_args__ = (
+        Index("ix_fuel_tank_dips_tenant", "company_id", "mine_id"),
+        Index("ix_fuel_tank_dips_tank_time", "tank_id", "measured_at"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    tank_id = Column(
+        Integer,
+        ForeignKey("fuel_tanks.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    measured_at = Column(DateTime(timezone=True), nullable=False)
+
+    dip_cm = Column(Numeric(8, 1), nullable=True)
+    litres = Column(Numeric(12, 1), nullable=False)
+
+    calibration_version = Column(Integer, nullable=True)
+
+    water_found = Column(Boolean, nullable=False, default=False)
+
+    measured_by_user_id = Column(Integer, nullable=True)
+    measured_by_name = Column(String(255), nullable=True)
+
+    # web | phone | excel | api
+    source = Column(String(20), nullable=False, default="phone")
+
+    note = Column(Text, nullable=True)

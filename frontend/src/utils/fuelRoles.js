@@ -1,0 +1,30 @@
+/* Fuel Management role helpers. */
+
+export const FUEL_ATTENDANT_ROLE = "Fuel Attendant";
+
+export const FUEL_PHONE_HOME = "/app/fuel/phone/new";
+
+const normalize = (role) =>
+  String(role || "")
+    .trim()
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replaceAll("-", " ");
+
+export const isFuelAttendant = (role) =>
+  normalize(role) === "fuel attendant";
+
+// Superintendent and above may correct fuel records (reason required).
+export const canCorrectFuel = (role) =>
+  ["superintendent", "mine manager", "general manager", "administrator"].includes(
+    normalize(role)
+  );
+
+export const canRecordFuel = (role) =>
+  isFuelAttendant(role) || canCorrectFuel(role);
+
+export const isAdministratorRole = (role) =>
+  normalize(role) === "administrator";
+
+export const homePathForRole = (role) =>
+  isFuelAttendant(role) ? FUEL_PHONE_HOME : "/app";

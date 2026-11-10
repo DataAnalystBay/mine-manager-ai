@@ -27,6 +27,7 @@ ROLE_GENERAL_MANAGER: Final[str] = "general manager"
 ROLE_MINE_MANAGER: Final[str] = "mine manager"
 ROLE_SUPERINTENDENT: Final[str] = "superintendent"
 ROLE_VIEWER: Final[str] = "viewer"
+ROLE_FUEL_ATTENDANT: Final[str] = "fuel attendant"
 
 
 VALID_ROLES: Final[set[str]] = {
@@ -35,6 +36,7 @@ VALID_ROLES: Final[set[str]] = {
     ROLE_MINE_MANAGER,
     ROLE_SUPERINTENDENT,
     ROLE_VIEWER,
+    ROLE_FUEL_ATTENDANT,
 }
 
 
@@ -470,6 +472,79 @@ def require_report_uploader(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
                 "Report upload requires "
+                "Superintendent, Mine Manager, "
+                "General Manager, or Administrator access"
+            ),
+        )
+
+    return current_user
+
+
+# ============================================================
+# FUEL MANAGEMENT
+# ============================================================
+
+def require_fuel_recorder(
+    current_user: User = Depends(
+        get_current_user
+    ),
+) -> User:
+    """
+    Allow users who may record fuel fills and tank dips:
+    Fuel Attendants and every operational role above them.
+
+    Viewer accounts are read-only.
+    """
+
+    allowed_roles = {
+        ROLE_FUEL_ATTENDANT,
+        ROLE_SUPERINTENDENT,
+        ROLE_MINE_MANAGER,
+        ROLE_GENERAL_MANAGER,
+        ROLE_ADMINISTRATOR,
+    }
+
+    if (
+        normalize_role(current_user.role)
+        not in allowed_roles
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Recording fuel requires Fuel Attendant, "
+                "Superintendent, Mine Manager, "
+                "General Manager, or Administrator access"
+            ),
+        )
+
+    return current_user
+
+
+def require_fuel_supervisor(
+    current_user: User = Depends(
+        get_current_user
+    ),
+) -> User:
+    """
+    Allow users who may correct fuel records (a reason is
+    always required): Superintendent and above.
+    """
+
+    allowed_roles = {
+        ROLE_SUPERINTENDENT,
+        ROLE_MINE_MANAGER,
+        ROLE_GENERAL_MANAGER,
+        ROLE_ADMINISTRATOR,
+    }
+
+    if (
+        normalize_role(current_user.role)
+        not in allowed_roles
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Correcting fuel records requires "
                 "Superintendent, Mine Manager, "
                 "General Manager, or Administrator access"
             ),

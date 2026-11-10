@@ -19,6 +19,14 @@ import MainLayout
 import WebsiteLayout
   from "./website/layout/WebsiteLayout";
 
+import useAuth
+  from "./hooks/useAuth";
+
+import {
+  FUEL_PHONE_HOME,
+  isFuelAttendant,
+} from "./utils/fuelRoles";
+
 
 /* ============================================================
    Lazy-loaded Pages
@@ -41,6 +49,37 @@ const ProductPage = lazy(
 
 const ContactPage = lazy(
   () => import("./website/pages/ContactPage")
+);
+
+
+/* Fuel Management (Target Design canvas v17) */
+
+const FuelFirstDay = lazy(
+  () => import("./pages/fuel/FuelFirstDay")
+);
+
+const FuelTransactions = lazy(
+  () => import("./pages/fuel/FuelTransactions")
+);
+
+const FuelSetup = lazy(
+  () => import("./pages/fuel/FuelSetup")
+);
+
+const PhoneLayout = lazy(
+  () => import("./pages/fuel/phone/PhoneLayout")
+);
+
+const PhoneNewFill = lazy(
+  () => import("./pages/fuel/phone/PhoneNewFill")
+);
+
+const PhoneToday = lazy(
+  () => import("./pages/fuel/phone/PhoneToday")
+);
+
+const PhoneDip = lazy(
+  () => import("./pages/fuel/phone/PhoneDip")
 );
 
 
@@ -247,6 +286,26 @@ function AdminRoute({
 
 
 /* ============================================================
+   App home: Fuel Attendants go straight to phone entry
+   ============================================================ */
+
+function AppHome() {
+  const { user } = useAuth();
+
+  if (isFuelAttendant(user?.role)) {
+    return (
+      <Navigate
+        to={FUEL_PHONE_HOME}
+        replace
+      />
+    );
+  }
+
+  return <Dashboard />;
+}
+
+
+/* ============================================================
    Application
    ============================================================ */
 
@@ -295,7 +354,7 @@ function App() {
               <Route
                 index
                 element={
-                  <Dashboard />
+                  <AppHome />
                 }
               />
 
@@ -360,6 +419,34 @@ function App() {
                 path="executive-actions"
                 element={
                   <ExecutiveActions />
+                }
+              />
+
+
+              {/* =============================================
+                  Fuel Management
+                  ============================================= */}
+
+              <Route
+                path="fuel"
+                element={
+                  <FuelFirstDay />
+                }
+              />
+
+
+              <Route
+                path="fuel/transactions"
+                element={
+                  <FuelTransactions />
+                }
+              />
+
+
+              <Route
+                path="fuel/setup"
+                element={
+                  <FuelSetup />
                 }
               />
 
@@ -438,6 +525,25 @@ function App() {
               />
 
             </Route>
+
+            {/* ===============================================
+                Fuel phone screens (M1–M4): full screen, no sidebar
+                =============================================== */}
+
+            <Route
+              path="/app/fuel/phone"
+              element={
+                <ProtectedRoute>
+                  <PhoneLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="new" replace />} />
+              <Route path="new" element={<PhoneNewFill />} />
+              <Route path="today" element={<PhoneToday />} />
+              <Route path="dip" element={<PhoneDip />} />
+            </Route>
+
 
             {/* Legacy root routes retained for existing bookmarks. */}
             <Route path="/upload" element={<Navigate to="/app/upload" replace />} />

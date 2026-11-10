@@ -1,8 +1,9 @@
 # Mine Manager AI — Fuel Management V1.0 Context
 
-Status: Draft, design stage. No code has been written for this module yet.
+Status: Approved design; Phase 1 (foundation + recording) is being built on branch `feature/fuel-v1-phase1`.
 Date: 2026-11-10
-UX design canvas: https://claude.ai/artifact/UktqzsV8MGcskGUuCvGkCu (private; share it from the canvas's Share menu)
+**Target Design:** https://claude.ai/artifact/UktqzsV8MGcskGUuCvGkCu, canvas version 17, Mongolian. The design was approved on 2026-11-10 and is the source of truth for screens, labels and flows. The canvas is private; share it from its Share menu.
+UX test plan: https://claude.ai/artifact/PhMwB6kgMW18ZxwTncMsjX
 
 This document is the product and UX context for the Fuel Management module. Read it before designing the schema, API or screens, and keep it up to date as decisions are made.
 
@@ -217,19 +218,42 @@ All are editable in Setup and every change is logged.
 - Microsoft Fabric lakehouse
 - Disciplinary or payroll workflows
 
-## 12. Open decisions
+## 12. Decisions
 
-- **D1. Variance basis:** % of expected stock (as designed) or % of litres issued (common in wet-stock reconciliation). The choice changes which days are flagged.
-- **D2. Attendant devices:** do attendants have their own phones, or a shared tablet at each tank? This affects login and how "attendant" is recorded.
-- **D3. Offline:** must the MVP work offline at the pilot site, or can offline sync wait for Phase 2?
-- **D4. Baselines for a new customer** with no history: manufacturer figures, or a 2-week baseline period?
-- **D5. Mobile language:** confirm that site staff default to Mongolian. The UX canvas is drawn in English.
-- **D6. Fuel price:** per delivery (supplier price) or one site price with effective dates (as designed)?
+| # | Decision | Status |
+| --- | --- | --- |
+| D1 | Variance basis: % of expected stock, as designed | Default; confirm before Phase 2 reconciliation |
+| D2 | Attendants: each has their own login with the **Fuel Attendant** role, on their own phone or a shared tablet logged in per shift | Decided 2026-11-10 |
+| D3 | Offline: online first; the offline queue comes in Phase 5 | Decided 2026-11-10 |
+| D4 | New-site baseline: manufacturer figure, or 14 days of fills (imported in Phase 2 or collected day by day) | Default |
+| D5 | Language: Mongolian by default, English one tap away | Decided 2026-11-10 (Target Design is Mongolian) |
+| D6 | Fuel price: one site price per fuel type, each with its own effective date | Default |
 
-## 13. Next steps
+## 13. Build phases
 
-1. Review this document and the UX canvas; settle the open decisions.
-2. Read-only audit of reusable code (auth, scoping, upload, actions, audit, i18n).
-3. Design the shared Equipment Registry and module licensing.
-4. Write the Fuel schema, API specification, test plan (including tenant isolation) and phased build plan.
-5. Review before any code is written.
+| Phase | Delivers (Target Design boards) |
+| --- | --- |
+| 1 | Equipment Registry, Fuel licensing (`mine_modules`), Fuel Attendant role, 08 Setup, 02 Transactions, 10 First day (Fuel home), phone M1 New fill + M2 checks, M3 Today, M4 Dip |
+| 2 | 03 Tanks & reconciliation, M5 Delivery, M6 End of shift, 07 Import & data quality |
+| 3 | 04 Consumption, 01 Overview, 05 Anomalies & AI, 11 Close an investigation |
+| 4 | 06 Actions & savings, 12 Monthly PDF and morning email |
+| 5 | 09 Planning, offline queue, Wialon / telematics, dispenser and tank-gauge connectors |
+
+**Phase 1 in the code:**
+
+- **Backend:**
+  - migration `f3a91c7d5b20_create_fuel_foundation`
+  - `app/models/{module_license,equipment,fuel}.py`
+  - `app/services/fuel/` (`validation.py` holds the fill rules)
+  - `app/routers/{modules,equipment,fuel}.py`
+  - tests in `backend/test_fuel_foundation.py` (rules and services) and `backend/test_fuel_api.py` (routes end to end)
+- **Frontend:**
+  - `src/pages/fuel/`, including `phone/` for M1–M4
+  - `src/i18n/fuelTranslations.js`
+  - the module switcher in `src/layout/ModuleSwitcher.jsx`
+- **Switching Fuel on for a site:** `python -m app.scripts.enable_module --company "<company_settings name>" --mine "<mine_settings name>" --module fuel`.
+
+**Known Phase 1 limits:**
+
+- Attendants can still read core endpoints that need only a login, the same as viewers. The frontend sends attendants straight to phone entry.
+- Times are shown in the default site zone (Ulaanbaatar).

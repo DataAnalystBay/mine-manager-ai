@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { loginUser } from "../api/authApi";
 import { useLanguage } from "../context/LanguageContext";
 import useAuth from "../hooks/useAuth";
+import { homePathForRole } from "../utils/fuelRoles";
 import "./Login.css";
 
 function Login() {
@@ -33,7 +34,7 @@ function Login() {
         language,
       });
 
-      navigate("/app", { replace: true });
+      navigate(homePathForRole(response.role), { replace: true });
     } catch (error) {
       console.error("Login flow failed:", error);
 
