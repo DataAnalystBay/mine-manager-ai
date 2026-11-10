@@ -92,6 +92,8 @@ import TuneIcon
 
 import PhoneAndroidIcon
   from "@mui/icons-material/PhoneAndroid";
+import PropaneTankOutlinedIcon from "@mui/icons-material/PropaneTankOutlined";
+import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
 
 import KeyboardArrowDownIcon
   from "@mui/icons-material/KeyboardArrowDown";
@@ -128,6 +130,16 @@ const fuelNavItems = [
     labelKey: "fuel.nav.transactions",
     path: "/app/fuel/transactions",
     icon: ReceiptLongIcon,
+  },
+  {
+    labelKey: "fuel.nav.tanks",
+    path: "/app/fuel/tanks",
+    icon: PropaneTankOutlinedIcon,
+  },
+  {
+    labelKey: "fuel.nav.import",
+    path: "/app/fuel/import",
+    icon: UploadFileOutlinedIcon,
   },
   {
     labelKey: "fuel.nav.setup",

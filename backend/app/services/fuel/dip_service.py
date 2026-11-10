@@ -116,6 +116,7 @@ def list_dips(db: Session, tenant: dict, tank_id: Optional[int] = None, limit: i
     query = db.query(FuelTankDip).filter(
         FuelTankDip.company_id == tenant["company_id"],
         FuelTankDip.mine_id == tenant["mine_id"],
+        FuelTankDip.is_void.is_(False),
     )
     if tank_id:
         query = query.filter(FuelTankDip.tank_id == tank_id)

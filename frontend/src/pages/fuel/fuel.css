@@ -562,7 +562,7 @@
 
 .fuel-phone__stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
   gap: 8px;
 }
 
@@ -586,7 +586,7 @@
   width: 100%;
   max-width: 520px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
   padding-bottom: env(safe-area-inset-bottom);
@@ -737,3 +737,66 @@
   font-size: 14px;
   font-weight: 700;
 }
+
+/* Import wizard and drop zone (board 07) ---------------------- */
+
+.fuel-wizard {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fuel-wizard__step {
+  flex: 1 1 140px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.fuel-wizard__mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 2px solid #94a3b8;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.fuel-wizard__step.is-current { background: #eff6ff; border: 2px solid #2563eb; color: #1e3a8a; }
+.fuel-wizard__step.is-current .fuel-wizard__mark { border-color: #2563eb; color: #1d4ed8; }
+.fuel-wizard__step.is-done { color: #166534; }
+.fuel-wizard__step.is-done .fuel-wizard__mark { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+
+.fuel-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 140px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 2px dashed #94a3b8;
+  background: #f8fafc;
+  text-align: center;
+  cursor: pointer;
+}
+
+.fuel-dropzone:hover,
+.fuel-dropzone:focus-within { border-color: #2563eb; background: #eff6ff; }
+.fuel-dropzone strong { font-size: 15px; color: #1e3a8a; }

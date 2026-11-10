@@ -426,7 +426,7 @@ class FuelServiceTests(unittest.TestCase):
         self.assertTrue(steps["equipment"]["done"])
         self.assertFalse(steps["tanks_and_charts"]["done"])
         self.assertFalse(steps["price"]["done"])
-        self.assertFalse(steps["history_import"]["available"])
+        self.assertTrue(steps["history_import"]["available"])  # Phase 2: Excel import is live
         self.assertEqual(progress["baseline_days_collected"], 0)
         self.assertEqual(len(progress["daily"]), 14)
         self.assertTrue(all(day["litres"] is None for day in progress["daily"]))

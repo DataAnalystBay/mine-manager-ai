@@ -13,8 +13,11 @@ from app.models.public_lead import PublicLead
 from app.models.module_license import MineModule
 from app.models.equipment import Equipment
 from app.models.fuel import (
+    FuelImportAlias,
+    FuelImportBatch,
     FuelPrice,
     FuelSettings,
+    FuelShiftClose,
     FuelTank,
     FuelTankCalibration,
     FuelTankDip,
@@ -24,6 +27,9 @@ from app.models.fuel import (
 
 
 __all__ = [
+    "FuelImportAlias",
+    "FuelImportBatch",
+    "FuelShiftClose",
     "MineModule",
     "Equipment",
     "FuelPrice",

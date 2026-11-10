@@ -146,3 +146,71 @@ export const createDip = (body) =>
 
 export const listDips = (params = {}) =>
   data(client.get("/fuel/dips", { params }));
+
+/* Phase 2: stock, deliveries, transfers, shifts ------------------ */
+
+export const getStockSummary = () => data(client.get("/fuel/stock/summary"));
+
+export const getTankReconciliation = (tankId, date) =>
+  data(client.get(`/fuel/tanks/${tankId}/reconciliation`, { params: date ? { date } : {} }));
+
+export const getTankReconciliationHistory = (tankId, days = 14) =>
+  data(client.get(`/fuel/tanks/${tankId}/reconciliation/history`, { params: { days } }));
+
+export const listDeliveries = (limit = 30) =>
+  data(client.get("/fuel/deliveries", { params: { limit } }));
+
+export const previewDelivery = (body) =>
+  data(client.post("/fuel/deliveries/preview", body));
+
+export const createDelivery = (body) =>
+  data(client.post("/fuel/deliveries", body));
+
+export const createTransfer = (body) =>
+  data(client.post("/fuel/transfers", body));
+
+export const getCurrentShift = () => data(client.get("/fuel/shift/current"));
+
+export const closeShift = (body) => data(client.post("/fuel/shift/close", body));
+
+/* Phase 2: import and data quality ------------------------------- */
+
+export const uploadImport = (dataset, file) => {
+  const form = new FormData();
+  form.append("dataset", dataset);
+  form.append("file", file);
+  return data(
+    client.post("/fuel/imports", form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 60000,
+    })
+  );
+};
+
+export const setImportMapping = (id, body) =>
+  data(client.put(`/fuel/imports/${id}/mapping`, body, { timeout: 60000 }));
+
+export const saveImportMatches = (id, matches) =>
+  data(client.post(`/fuel/imports/${id}/aliases`, { matches }, { timeout: 60000 }));
+
+export const commitImport = (id) =>
+  data(client.post(`/fuel/imports/${id}/commit`, null, { timeout: 120000 }));
+
+export const undoImport = (id) => data(client.post(`/fuel/imports/${id}/undo`));
+
+export const listImports = () => data(client.get("/fuel/imports"));
+
+export const getDataQuality = (month) =>
+  data(client.get("/fuel/data-quality", { params: month ? { month } : {} }));
+
+export const downloadImportTemplate = async (dataset) => {
+  const response = await client.get(`/fuel/imports/templates/${dataset}`, { responseType: "blob" });
+  const url = URL.createObjectURL(response.data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `fuel_${dataset}_template.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};

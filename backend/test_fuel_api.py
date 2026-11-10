@@ -55,6 +55,9 @@ TABLES = (
     "fuel_transactions",
     "fuel_transaction_revisions",
     "fuel_tank_dips",
+    "fuel_shift_closes",
+    "fuel_import_batches",
+    "fuel_import_aliases",
 )
 
 
@@ -240,6 +243,101 @@ class FuelApiContractTests(unittest.TestCase):
         self.as_user("Fuel Attendant", 7, name="Д.Ганаа")
         today = client.get("/api/fuel/today")
         self.assertEqual(today.status_code, 200, today.text)
+
+    def test_phase2_stock_delivery_shift_and_import(self):
+        client = self.client
+        self.as_user("Administrator", 1, name="Admin")
+        truck = client.post("/api/equipment", json={"code": "LG-07", "equipment_class": "loader", "fuel_tank_l": 250}).json()
+        tank = client.post("/api/fuel/tanks", json={"code": "Сав-09", "capacity_l": 20000}).json()
+        other = client.post("/api/fuel/tanks", json={"code": "FT-09", "kind": "bowser", "capacity_l": 8000}).json()
+        for tank_id in (tank["id"], other["id"]):
+            client.post(
+                f"/api/fuel/tanks/{tank_id}/calibration",
+                files={"file": ("c.csv", "cm,litres\n0,0\n200,20000\n", "text/csv")},
+            )
+
+        # Attendant: delivery, transfer, fills, closing dip, close the shift
+        self.as_user("Fuel Attendant", 31, name="Б.Энх")
+        preview = client.post("/api/fuel/deliveries/preview", json={
+            "tank_id": tank["id"], "before_cm": 20, "after_cm": 120, "invoiced_l": 10000,
+        })
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertEqual(preview.json()["received"], 10000.0)
+        self.assertTrue(preview.json()["within_tolerance"])
+
+        delivery = client.post("/api/fuel/deliveries", json={
+            "tank_id": tank["id"], "before_cm": 20, "after_cm": 120, "invoiced_l": 10000,
+            "supplier": "Нийлүүлэгч А", "reference": "INV-9", "confirmed": True,
+        })
+        self.assertEqual(delivery.status_code, 201, delivery.text)
+        self.assertEqual(delivery.json()["difference"], 0.0)
+
+        transfer = client.post("/api/fuel/transfers", json={"from_tank_id": tank["id"], "to_tank_id": other["id"], "litres": 1000})
+        self.assertEqual(transfer.status_code, 201, transfer.text)
+        self.assertEqual(transfer.json()["dest_tank_code"], "FT-09")
+
+        fill = client.post("/api/fuel/transactions", json={
+            "equipment_id": truck["id"], "tank_id": tank["id"], "litres": 200, "hour_meter": 100, "source": "phone",
+        })
+        self.assertEqual(fill.status_code, 201, fill.text)
+
+        shift = client.get("/api/fuel/shift/current").json()
+        self.assertFalse(shift["can_close"])
+        self.assertEqual(client.post("/api/fuel/shift/close", json={}).status_code, 422)
+
+        self.assertEqual(client.post("/api/fuel/dips", json={"tank_id": tank["id"], "dip_cm": 108, "source": "phone"}).status_code, 201)
+        shift = client.get("/api/fuel/shift/current").json()
+        self.assertTrue(shift["can_close"], shift)
+        line = shift["lines"][0]
+        # Opening = the dip after the delivery (12,000 L); then 1,000 L transferred out and a 200 L fill.
+        self.assertEqual(line["expected"], 10800.0)
+        self.assertEqual(line["variance"], 0.0)
+        closed = client.post("/api/fuel/shift/close", json={"lines": [{"tank_id": tank["id"], "totalizer_start": 100, "totalizer_end": 300}]})
+        self.assertEqual(closed.status_code, 201, closed.text)
+        self.assertEqual(closed.json()["lines"][0]["totalizer_litres"], 200.0)
+
+        self.assertEqual(client.post("/api/fuel/imports", data={"dataset": "fills"},
+                                     files={"file": ("f.csv", "a;b\n1;2\n", "text/csv")}).status_code, 403)
+
+        # Supervisor: reconciliation, delivery list, import, data quality
+        self.as_user("Superintendent", 32, name="С.Бат")
+        summary = client.get("/api/fuel/stock/summary")
+        self.assertEqual(summary.status_code, 200, summary.text)
+        self.assertGreaterEqual(summary.json()["tanks_total"], 2)
+        recon = client.get(f"/api/fuel/tanks/{tank['id']}/reconciliation/history", params={"days": 3})
+        self.assertEqual(recon.status_code, 200, recon.text)
+        self.assertEqual(len(recon.json()), 3)
+        deliveries = client.get("/api/fuel/deliveries").json()
+        self.assertEqual(deliveries[0]["reference"], "INV-9")
+        self.assertEqual(client.get("/api/fuel/shift/closes").json()[0]["attendant_name"], "Б.Энх")
+
+        csv_text = "Огноо;Цаг;Техник;Литр;Мото цаг;Сав\n01.11.2026;08:00;LG 7;150;50;Сав-09\n"
+        upload = client.post("/api/fuel/imports", data={"dataset": "fills"},
+                             files={"file": ("history.csv", csv_text.encode("utf-8"), "text/csv")})
+        self.assertEqual(upload.status_code, 201, upload.text)
+        batch = upload.json()
+        self.assertEqual(batch["mapping"]["equipment"], 2)
+        self.assertEqual(batch["summary"]["unknown"]["equipment"][0]["suggestion"]["code"], "LG-07")
+
+        matched = client.post(f"/api/fuel/imports/{batch['id']}/aliases",
+                              json={"matches": [{"kind": "equipment", "value": "LG 7", "target_id": truck["id"]}]})
+        self.assertEqual(matched.json()["summary"]["ready"], 1, matched.text)
+        committed = client.post(f"/api/fuel/imports/{batch['id']}/commit")
+        self.assertEqual(committed.status_code, 200, committed.text)
+        self.assertEqual(committed.json()["summary"]["imported"], 1)
+        self.assertEqual(client.get("/api/fuel/imports").json()[0]["status"], "imported")
+        undone = client.post(f"/api/fuel/imports/{batch['id']}/undo")
+        self.assertEqual(undone.json()["voided"], 1)
+
+        quality = client.get("/api/fuel/data-quality", params={"month": "2026-11"})
+        self.assertEqual(quality.status_code, 200, quality.text)
+        template = client.get("/api/fuel/imports/templates/fills")
+        self.assertEqual(template.status_code, 200)
+        self.assertTrue(template.content.startswith(b"PK"))
+
+        flagged = client.get("/api/fuel/transactions", params={"flag": "possible_duplicate"})
+        self.assertEqual(flagged.status_code, 200, flagged.text)
+        self.assertEqual(client.get("/api/fuel/transactions", params={"flag": "bogus"}).status_code, 422)
 
     def test_unlicensed_site_and_viewer_are_refused(self):
         self.as_user("Administrator", 21, company_id=2)

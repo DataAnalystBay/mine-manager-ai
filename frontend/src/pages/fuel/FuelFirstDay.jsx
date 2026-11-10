@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import CheckIcon from "@mui/icons-material/Check";
 
-import { getSetupProgress } from "../../api/fuelApi";
+import { getSetupProgress, getStockSummary } from "../../api/fuelApi";
 import useAuth from "../../hooks/useAuth";
-import { isAdministratorRole } from "../../utils/fuelRoles";
+import { canCorrectFuel, isAdministratorRole } from "../../utils/fuelRoles";
 import useFuelText from "./useFuelText";
 import "./fuel.css";
 
@@ -20,6 +20,7 @@ const STEP_LINKS = {
   price: "/app/fuel/setup?tab=prices",
   attendants: "/app/users",
   first_dips: "/app/fuel/phone/dip",
+  history_import: "/app/fuel/import",
 };
 
 function daysBetween(fromIso, toDate = new Date()) {
@@ -77,6 +78,7 @@ function FuelFirstDay() {
 
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState(null);
+  const [stock, setStock] = useState(null);
 
   const load = useCallback(() => {
     getSetupProgress()
@@ -90,6 +92,11 @@ function FuelFirstDay() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Reconciliation card (Phase 2); the page still works without it.
+  useEffect(() => {
+    getStockSummary().then(setStock).catch(() => setStock(null));
+  }, []);
 
   if (error) {
     return (
@@ -179,7 +186,7 @@ function FuelFirstDay() {
             {progress.steps.map((step, index) => {
               const isNext = nextStep && step.key === nextStep.key;
               const link = STEP_LINKS[step.key];
-              const canAct = link && (step.key === "first_dips" || isAdmin);
+              const canAct = link && (step.key === "first_dips" || isAdmin || (step.key === "history_import" && canCorrectFuel(user?.role)));
               return (
                 <li key={step.key} className={`fuel-step${step.done ? " is-done" : ""}${isNext ? " is-next" : ""}`}>
                   <span className="fuel-step__mark" aria-hidden="true">
@@ -226,9 +233,21 @@ function FuelFirstDay() {
             <div className="fuel-card-title">{t("firstDay.rateWaiting")}</div>
             <div className="fuel-note">{t("firstDay.rateWaitingText", { total: required })}</div>
           </div>
-          <div className="fuel-card is-dashed">
-            <div className="fuel-card-label">{t("firstDay.reconTitle")}</div>
-            <div className="fuel-note">{t("firstDay.reconText")}</div>
+          <div className={`fuel-card${stock?.tanks_checked_today ? "" : " is-dashed"}`}>
+            <div className="fuel-header__row" style={{ justifyContent: "space-between" }}>
+              <span className="fuel-card-label">{t("firstDay.reconTitle")}</span>
+              {stock?.tanks_checked_today ? (
+                <span className={`fuel-pill ${stock.tanks_within_today === stock.tanks_checked_today ? "is-green" : "is-orange"}`}>
+                  {stock.tanks_within_today} / {stock.tanks_checked_today}
+                </span>
+              ) : null}
+            </div>
+            <div className="fuel-note">
+              {stock?.tanks_checked_today
+                ? t("firstDayP2.reconText", { within: stock.tanks_within_today, checked: stock.tanks_checked_today })
+                : t("firstDayP2.reconNone")}
+            </div>
+            <div><Link className="fuel-btn is-small" to="/app/fuel/tanks">{t("firstDayP2.openTanks")}</Link></div>
           </div>
           <div className="fuel-card is-dashed">
             <div className="fuel-card-label">{t("firstDay.tonnesTitle")}</div>

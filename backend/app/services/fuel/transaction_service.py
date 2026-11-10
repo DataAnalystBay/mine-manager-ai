@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.equipment import Equipment
@@ -41,6 +41,8 @@ BLOCK_MESSAGES = {
     rules.BLOCK_METER_REQUIRED: "Enter the meter reading, or tick that the meter is broken",
     rules.BLOCK_IN_FUTURE: "The fill time is in the future",
 }
+
+KNOWN_FLAGS = rules.ALL_FLAGS
 
 EDITABLE_FIELDS = (
     "equipment_id",
@@ -290,7 +292,7 @@ def get_transaction(db: Session, tenant: dict, transaction_id: int) -> FuelTrans
 
 def _lookup_maps(db: Session, tenant: dict, rows: list[FuelTransaction]):
     equipment_ids = {r.equipment_id for r in rows if r.equipment_id}
-    tank_ids = {r.tank_id for r in rows if r.tank_id}
+    tank_ids = {r.tank_id for r in rows if r.tank_id} | {r.dest_tank_id for r in rows if r.dest_tank_id}
 
     equipment_map = {}
     if equipment_ids:
@@ -379,6 +381,14 @@ def serialize_transaction(
         "flags": list(row.flags or []),
         "note": row.note,
         "created_at": as_utc(row.created_at) if row.created_at else None,
+        "dest_tank_id": row.dest_tank_id,
+        "dest_tank_code": tank_map[row.dest_tank_id].code if row.dest_tank_id in tank_map else None,
+        "supplier": row.supplier,
+        "reference": row.reference,
+        "invoiced_l": num(row.invoiced_l),
+        "vehicle_plate": row.vehicle_plate,
+        "driver_name": row.driver_name,
+        "fuel_temperature_c": num(row.fuel_temperature_c),
     }
 
 
@@ -400,6 +410,7 @@ def _filtered(
     source: Optional[str],
     status_filter: Optional[str],
     search: Optional[str],
+    flag: Optional[str] = None,
 ):
     zone = site_zone(get_settings(db, tenant).timezone)
     query = _scoped(db, tenant)
@@ -411,7 +422,14 @@ def _filtered(
     if date_to:
         query = query.filter(FuelTransaction.occurred_at < local_day_bounds(date_to, zone)[1])
     if tank_id:
-        query = query.filter(FuelTransaction.tank_id == tank_id)
+        query = query.filter(
+            or_(FuelTransaction.tank_id == tank_id, FuelTransaction.dest_tank_id == tank_id)
+        )
+    if flag:
+        if flag not in KNOWN_FLAGS:
+            raise HTTPException(status_code=422, detail={"code": "unknown_flag", "message": f"Unknown flag '{flag}'"})
+        # flags is a JSON list; match the quoted code in its text form.
+        query = query.filter(cast(FuelTransaction.flags, String).like(f'%"{flag}"%'))
     if source:
         query = query.filter(FuelTransaction.source == source)
     if status_filter:
@@ -479,6 +497,7 @@ def list_transactions(
     source: Optional[str] = None,
     status_filter: Optional[str] = None,
     search: Optional[str] = None,
+    flag: Optional[str] = None,
     page: int = 1,
     page_size: int = 25,
 ) -> dict:
@@ -493,6 +512,7 @@ def list_transactions(
         source=source,
         status_filter=status_filter,
         search=search,
+        flag=flag,
     )
 
     total = query.count()
@@ -564,19 +584,34 @@ def correct_transaction(
             detail={"code": "no_changes", "message": "Nothing to change"},
         )
 
-    equipment_id = changes.get("equipment_id", row.equipment_id)
-    tank_id = changes.get("tank_id", row.tank_id)
-    equipment = _active_equipment(db, tenant, equipment_id)
-    _active_tank(db, tenant, tank_id)
-
     occurred_at = as_utc(row.occurred_at)
     if "occurred_at" in changes and changes["occurred_at"] is not None:
         occurred_at = _resolve_occurred_at(db, tenant, changes["occurred_at"], now)
         changes["occurred_at"] = occurred_at
 
-    if data.void:
+    if row.txn_type != "fill":
+        # Deliveries and transfers: litres, time and note can be
+        # corrected (or the record voided); fill rules do not apply.
+        not_editable = set(changes) - {"litres", "occurred_at", "note"}
+        if not_editable:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "field_not_editable",
+                    "message": f"Cannot change {', '.join(sorted(not_editable))} on a {row.txn_type}",
+                },
+            )
+        if data.void:
+            row.status = "void"
+        else:
+            for key, value in changes.items():
+                setattr(row, key, value)
+            row.status = "corrected"
+    elif data.void:
         row.status = "void"
     else:
+        equipment = _active_equipment(db, tenant, changes.get("equipment_id", row.equipment_id))
+        _active_tank(db, tenant, changes.get("tank_id", row.tank_id))
         merged = {key: changes.get(key, getattr(row, key)) for key in EDITABLE_FIELDS}
         result, _ = _run_check(
             db,

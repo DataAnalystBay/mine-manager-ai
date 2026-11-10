@@ -30,6 +30,24 @@ FLAG_METER_NOT_MOVING = "meter_not_moving"
 FLAG_METER_BROKEN = "meter_broken"
 FLAG_LATE_ENTRY = "late_entry"
 
+# Deliveries (Phase 2): received litres (by dip) vs the invoice.
+FLAG_DELIVERY_SHORT = "delivery_short"
+FLAG_DELIVERY_OVER = "delivery_over"
+
+# Imports: a historical fill with no meter reading.
+FLAG_METER_MISSING = "meter_missing"
+
+ALL_FLAGS = (
+    FLAG_POSSIBLE_DUPLICATE,
+    FLAG_METER_BACKWARDS,
+    FLAG_METER_NOT_MOVING,
+    FLAG_METER_BROKEN,
+    FLAG_LATE_ENTRY,
+    FLAG_DELIVERY_SHORT,
+    FLAG_DELIVERY_OVER,
+    FLAG_METER_MISSING,
+)
+
 FUTURE_GRACE = timedelta(minutes=5)
 
 

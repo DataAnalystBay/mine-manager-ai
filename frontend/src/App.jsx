@@ -82,6 +82,22 @@ const PhoneDip = lazy(
   () => import("./pages/fuel/phone/PhoneDip")
 );
 
+const FuelTanks = lazy(
+  () => import("./pages/fuel/FuelTanks")
+);
+
+const FuelImport = lazy(
+  () => import("./pages/fuel/FuelImport")
+);
+
+const PhoneDelivery = lazy(
+  () => import("./pages/fuel/phone/PhoneDelivery")
+);
+
+const PhoneShiftClose = lazy(
+  () => import("./pages/fuel/phone/PhoneShiftClose")
+);
+
 
 const Dashboard = lazy(
   () =>
@@ -451,6 +467,22 @@ function App() {
               />
 
 
+              <Route
+                path="fuel/tanks"
+                element={
+                  <FuelTanks />
+                }
+              />
+
+
+              <Route
+                path="fuel/import"
+                element={
+                  <FuelImport />
+                }
+              />
+
+
               {/* =============================================
                   Administrator Routes
                   ============================================= */}
@@ -527,7 +559,7 @@ function App() {
             </Route>
 
             {/* ===============================================
-                Fuel phone screens (M1–M4): full screen, no sidebar
+                Fuel phone screens (M1–M6): full screen, no sidebar
                 =============================================== */}
 
             <Route
@@ -542,6 +574,8 @@ function App() {
               <Route path="new" element={<PhoneNewFill />} />
               <Route path="today" element={<PhoneToday />} />
               <Route path="dip" element={<PhoneDip />} />
+              <Route path="delivery" element={<PhoneDelivery />} />
+              <Route path="shift" element={<PhoneShiftClose />} />
             </Route>
 
 

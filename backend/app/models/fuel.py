@@ -207,6 +207,8 @@ class FuelSettings(_Timestamps, Base):
     savings_min_days_after = Column(Integer, nullable=False, default=7)
     operator_pin_required = Column(Boolean, nullable=False, default=False)
     timezone = Column(String(50), nullable=False, default="Asia/Ulaanbaatar")
+    # Phase 2: received vs invoiced litres on a delivery.
+    delivery_tolerance_pct = Column(Numeric(5, 2), nullable=False, default=0.5)
 
 
 class FuelTransaction(_Timestamps, Base):
@@ -285,6 +287,19 @@ class FuelTransaction(_Timestamps, Base):
     reference = Column(String(120), nullable=True)
     invoiced_l = Column(Numeric(12, 1), nullable=True)
     fuel_temperature_c = Column(Numeric(5, 1), nullable=True)
+    vehicle_plate = Column(String(30), nullable=True)
+    driver_name = Column(String(120), nullable=True)
+    # Received litres = dip after − dip before (never the invoice).
+    dip_before_id = Column(
+        Integer,
+        ForeignKey("fuel_tank_dips.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    dip_after_id = Column(
+        Integer,
+        ForeignKey("fuel_tank_dips.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     attendant_user_id = Column(Integer, nullable=True)
     attendant_name = Column(String(255), nullable=True)
@@ -401,3 +416,136 @@ class FuelTankDip(_Timestamps, Base):
     source = Column(String(20), nullable=False, default="phone")
 
     note = Column(Text, nullable=True)
+
+    # Phase 2: imported dips can be undone as a batch.
+    import_batch_id = Column(Integer, nullable=True)
+    is_void = Column(Boolean, nullable=False, default=False)
+
+
+class FuelShiftClose(Base):
+    """An attendant's end-of-shift balance and handover (board M6)."""
+
+    __tablename__ = "fuel_shift_closes"
+
+    __table_args__ = (
+        Index("ix_fuel_shift_closes_tenant", "company_id", "mine_id"),
+        Index("ix_fuel_shift_closes_attendant", "attendant_user_id", "closed_at"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    attendant_user_id = Column(Integer, nullable=True)
+    attendant_name = Column(String(255), nullable=True)
+
+    started_at = Column(DateTime(timezone=True), nullable=False)
+    closed_at = Column(DateTime(timezone=True), nullable=False)
+
+    handover_to_user_id = Column(Integer, nullable=True)
+    handover_to_name = Column(String(255), nullable=True)
+
+    # One entry per tank: opening, dispensed, receipts, transfers,
+    # expected, closing, variance, variance_pct, pump meter readings.
+    lines = Column(JSON, nullable=False)
+
+    fills = Column(Integer, nullable=False, default=0)
+    litres = Column(Numeric(12, 1), nullable=False, default=0)
+    note = Column(Text, nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
+class FuelImportBatch(Base):
+    """One Excel/CSV import (board 07): kept whole, undone whole."""
+
+    __tablename__ = "fuel_import_batches"
+
+    __table_args__ = (
+        Index("ix_fuel_import_batches_tenant", "company_id", "mine_id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    # fills | deliveries | dips
+    dataset = Column(String(20), nullable=False)
+    filename = Column(String(255), nullable=False)
+
+    # draft | imported | undone
+    status = Column(String(20), nullable=False, default="draft")
+
+    columns = Column(JSON, nullable=False)
+    rows = Column(JSON, nullable=False)
+    mapping = Column(JSON, nullable=True)
+    options = Column(JSON, nullable=True)
+    summary = Column(JSON, nullable=True)
+
+    created_by_user_id = Column(Integer, nullable=True)
+    created_by_name = Column(String(255), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    imported_at = Column(DateTime(timezone=True), nullable=True)
+    undone_at = Column(DateTime(timezone=True), nullable=True)
+    undone_by_name = Column(String(255), nullable=True)
+
+
+class FuelImportAlias(Base):
+    """A remembered match: a name used in a customer's file -> our ID."""
+
+    __tablename__ = "fuel_import_aliases"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "mine_id", "kind", "raw_value",
+            name="uq_fuel_import_aliases_tenant_value",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    # equipment | tank
+    kind = Column(String(20), nullable=False)
+    raw_value = Column(String(120), nullable=False)
+    target_id = Column(Integer, nullable=False)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )

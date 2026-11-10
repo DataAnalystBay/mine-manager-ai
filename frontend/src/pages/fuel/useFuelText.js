@@ -49,6 +49,9 @@ export default function useFuelText() {
     [t]
   );
 
+  // Raw value (lists such as step names or check lists).
+  const raw = useCallback((key) => t(`fuel.${key}`), [t]);
+
   const helpers = useMemo(() => {
     const n = (value, digits = 1) =>
       value === null || value === undefined || Number.isNaN(Number(value))
@@ -107,5 +110,5 @@ export default function useFuelText() {
     [ft]
   );
 
-  return { t: ft, language, isMongolian, errorText, rateUnit, ...helpers };
+  return { t: ft, raw, language, isMongolian, errorText, rateUnit, ...helpers };
 }

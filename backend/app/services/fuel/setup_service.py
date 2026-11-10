@@ -49,6 +49,7 @@ SETTINGS_DEFAULTS = {
     "savings_min_days_after": 7,
     "operator_pin_required": False,
     "timezone": "Asia/Ulaanbaatar",
+    "delivery_tolerance_pct": Decimal("0.5"),
 }
 
 
@@ -125,7 +126,7 @@ def current_chart(db: Session, tenant: dict, tank_id: int) -> Optional[FuelTankC
 def last_dip(db: Session, tenant: dict, tank_id: int) -> Optional[FuelTankDip]:
     return (
         _scoped(db, FuelTankDip, tenant)
-        .filter(FuelTankDip.tank_id == tank_id)
+        .filter(FuelTankDip.tank_id == tank_id, FuelTankDip.is_void.is_(False))
         .order_by(FuelTankDip.measured_at.desc(), FuelTankDip.id.desc())
         .first()
     )
@@ -388,12 +389,12 @@ def setup_progress(
             "count": attendants,
         },
         {
-            # Excel import of past fills arrives in Phase 2.
+            # Importing past fills sets the baseline in one go (board 07).
             "key": "history_import",
             "done": len(days) >= BASELINE_DAYS_REQUIRED,
             "count": len(days),
             "total": BASELINE_DAYS_REQUIRED,
-            "available": False,
+            "available": True,
         },
         {
             "key": "first_dips",

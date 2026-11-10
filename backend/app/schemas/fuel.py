@@ -84,6 +84,7 @@ class SettingsResponse(BaseModel):
     savings_min_days_after: int
     operator_pin_required: bool
     timezone: str
+    delivery_tolerance_pct: float = 0.5
 
 
 class SettingsUpdate(BaseModel):
@@ -94,6 +95,7 @@ class SettingsUpdate(BaseModel):
     late_entry_hours: Optional[int] = Field(default=None, ge=1, le=720)
     savings_min_days_after: Optional[int] = Field(default=None, ge=1, le=90)
     operator_pin_required: Optional[bool] = None
+    delivery_tolerance_pct: Optional[float] = Field(default=None, gt=0, le=10)
 
 
 # ------------------------------------------------------------
@@ -155,6 +157,15 @@ class TransactionResponse(BaseModel):
     flags: list[str]
     note: Optional[str] = None
     created_at: Optional[datetime] = None
+    # Deliveries and transfers (Phase 2)
+    dest_tank_id: Optional[int] = None
+    dest_tank_code: Optional[str] = None
+    supplier: Optional[str] = None
+    reference: Optional[str] = None
+    invoiced_l: Optional[float] = None
+    vehicle_plate: Optional[str] = None
+    driver_name: Optional[str] = None
+    fuel_temperature_c: Optional[float] = None
 
 
 class TransactionSummary(BaseModel):
@@ -290,3 +301,65 @@ class SetupProgressResponse(BaseModel):
 
 TankResponse.model_rebuild()
 DipPreviewResponse.model_rebuild()
+
+
+# ------------------------------------------------------------
+# Phase 2: deliveries, transfers, reconciliation, shifts
+# ------------------------------------------------------------
+
+class DeliveryPreviewRequest(BaseModel):
+    tank_id: int
+    # Dip before the delivery: a new reading in cm, an existing dip,
+    # or (when both are empty) the tank's latest dip.
+    before_cm: Optional[float] = Field(default=None, ge=0, le=10_000)
+    before_dip_id: Optional[int] = None
+    after_cm: float = Field(ge=0, le=10_000)
+    invoiced_l: float = Field(gt=0, le=1_000_000)
+
+
+class DeliveryCreate(DeliveryPreviewRequest):
+    supplier: str = Field(min_length=1, max_length=120)
+    reference: str = Field(min_length=1, max_length=120)
+    vehicle_plate: Optional[str] = Field(default=None, max_length=30)
+    driver_name: Optional[str] = Field(default=None, max_length=120)
+    fuel_temperature_c: Optional[float] = Field(default=None, ge=-60, le=80)
+    note: Optional[str] = Field(default=None, max_length=2000)
+    source: EntrySource = "phone"
+    # Driver and attendant both confirmed the readings (stands in for
+    # signatures until photo/signature capture arrives).
+    confirmed: bool = False
+
+
+class DeliveryPreviewResponse(BaseModel):
+    tank_id: int
+    before_litres: float
+    before_at: Optional[datetime] = None
+    before_source: Literal["cm", "dip"]
+    after_litres: float
+    received: float
+    invoiced: float
+    difference: float
+    difference_pct: float
+    within_tolerance: bool
+    tolerance_pct: float
+
+
+class TransferCreate(BaseModel):
+    from_tank_id: int
+    to_tank_id: int
+    litres: float = Field(gt=0, le=1_000_000)
+    occurred_at: Optional[datetime] = None
+    note: Optional[str] = Field(default=None, max_length=2000)
+    source: EntrySource = "web"
+
+
+class ShiftCloseLineInput(BaseModel):
+    tank_id: int
+    totalizer_start: Optional[float] = Field(default=None, ge=0)
+    totalizer_end: Optional[float] = Field(default=None, ge=0)
+
+
+class ShiftCloseRequest(BaseModel):
+    handover_to_user_id: Optional[int] = None
+    note: Optional[str] = Field(default=None, max_length=2000)
+    lines: list[ShiftCloseLineInput] = Field(default_factory=list)

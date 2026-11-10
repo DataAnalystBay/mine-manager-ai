@@ -23,6 +23,8 @@ const PAGE_SIZE = 25;
 const CLASSES = ["haul_truck", "excavator", "loader", "dozer", "light_vehicle", "other"];
 const STATUSES = ["validated", "needs_review", "corrected", "void"];
 const SOURCES = ["web", "phone", "excel", "api"];
+const TYPES = ["fill", "delivery", "transfer"];
+const DELIVERY_FLAGS = ["delivery_short", "delivery_over"];
 
 const STATUS_PILL = {
   validated: "is-green",
@@ -217,6 +219,12 @@ function RecordBody({ record, onClose, onChanged, canCorrect }) {
     setForm({ ...form, [key]: event.target.type === "checkbox" ? event.target.checked : event.target.value });
 
   const meterKey = record.odometer !== null && record.hour_meter === null ? "odometer" : "hour_meter";
+  const isFill = record.txn_type === "fill";
+  const heading = isFill
+    ? record.equipment_code
+    : record.txn_type === "transfer"
+      ? `${record.tank_code} → ${record.dest_tank_code}`
+      : record.supplier || t("txTypes.delivery");
 
   const describe = (field, value) => {
     if (value === null || value === undefined || value === "") return "—";
@@ -237,7 +245,7 @@ function RecordBody({ record, onClose, onChanged, canCorrect }) {
     } else {
       if (Number(form.litres) !== Number(record.litres)) body.litres = Number(form.litres);
       const originalMeter = record[meterKey];
-      if (form.meter !== "" && Number(form.meter) !== Number(originalMeter)) body[meterKey] = Number(form.meter);
+      if (isFill && form.meter !== "" && Number(form.meter) !== Number(originalMeter)) body[meterKey] = Number(form.meter);
       if (form.occurredAt !== localInput(record.occurred_at)) body.occurred_at = form.occurredAt;
       if ((form.note || "") !== (record.note || "")) body.note = form.note;
     }
@@ -258,8 +266,8 @@ function RecordBody({ record, onClose, onChanged, canCorrect }) {
         <div className="fuel-header">
           <div>
             <h2 className="fuel-section-title">{t("tx.historyTitle")}</h2>
-            <div className="fuel-card-title">{record.equipment_code} · {n(record.litres)} {t("units.l")}</div>
-            <div className="fuel-note">{dateTime(record.occurred_at)} · {record.tank_code}</div>
+            <div className="fuel-card-title">{heading} · {n(record.litres)} {t("units.l")}</div>
+            <div className="fuel-note">{dateTime(record.occurred_at)} · {record.tank_code}{record.reference ? ` · ${record.reference}` : ""}</div>
           </div>
           <button type="button" className="fuel-btn is-small" onClick={onClose}>{t("common.close")}</button>
         </div>
@@ -315,9 +323,11 @@ function RecordBody({ record, onClose, onChanged, canCorrect }) {
               <label className="fuel-field">{t("fill.litres")}
                 <input className="fuel-input" type="number" min="0.1" step="0.1" value={form.litres} onChange={set("litres")} disabled={form.voidRecord} />
               </label>
-              <label className="fuel-field">{meterKey === "odometer" ? t("fill.odometer") : t("fill.hourMeter")}
-                <input className="fuel-input" type="number" min="0" step="0.1" value={form.meter} onChange={set("meter")} disabled={form.voidRecord} />
-              </label>
+              {isFill ? (
+                <label className="fuel-field">{meterKey === "odometer" ? t("fill.odometer") : t("fill.hourMeter")}
+                  <input className="fuel-input" type="number" min="0" step="0.1" value={form.meter} onChange={set("meter")} disabled={form.voidRecord} />
+                </label>
+              ) : null}
               <label className="fuel-field">{t("fill.occurredAt")}
                 <input className="fuel-input" type="datetime-local" value={form.occurredAt} onChange={set("occurredAt")} disabled={form.voidRecord} />
               </label>
@@ -346,16 +356,22 @@ function RecordBody({ record, onClose, onChanged, canCorrect }) {
 function FuelTransactions() {
   const { t, n, dateTime, errorText } = useFuelText();
   const { user } = useAuth();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const urlFlag = params.get("flag") || "";
+  const urlType = TYPES.includes(params.get("type"))
+    ? params.get("type")
+    : DELIVERY_FLAGS.includes(urlFlag) ? "delivery" : "fill";
 
+  const [txType, setTxType] = useState(urlType);
   const [filters, setFilters] = useState({
     search: "",
     date_from: "",
     date_to: "",
     equipment_class: "",
     tank_id: "",
-    source: "",
+    source: SOURCES.includes(params.get("source")) ? params.get("source") : "",
     status: STATUSES.includes(params.get("status")) ? params.get("status") : "",
+    flag: urlFlag,
   });
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
@@ -366,7 +382,7 @@ function FuelTransactions() {
   const [fillOpen, setFillOpen] = useState(false);
 
   const load = useCallback(() => {
-    const query = { page, page_size: PAGE_SIZE };
+    const query = { page, page_size: PAGE_SIZE, txn_type: txType };
     Object.entries(filters).forEach(([key, value]) => {
       if (value !== "") query[key] = value;
     });
@@ -376,7 +392,7 @@ function FuelTransactions() {
         setError(null);
       })
       .catch(setError);
-  }, [filters, page]);
+  }, [filters, page, txType]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -388,6 +404,22 @@ function FuelTransactions() {
   const setFilter = (key) => (event) => {
     setPage(1);
     setFilters({ ...filters, [key]: event.target.value });
+  };
+
+  const chooseType = (type) => {
+    setPage(1);
+    setSelected(null);
+    setTxType(type);
+    // The class filter only applies to fills.
+    if (type !== "fill") setFilters((previous) => ({ ...previous, equipment_class: "" }));
+  };
+
+  const clearFlag = () => {
+    setPage(1);
+    setFilters({ ...filters, flag: "" });
+    const next = new URLSearchParams(params);
+    next.delete("flag");
+    setParams(next, { replace: true });
   };
 
   const total = data?.total ?? 0;
@@ -411,7 +443,21 @@ function FuelTransactions() {
         </div>
       </header>
 
+      <div className="fuel-tabs" role="tablist" aria-label={t("tx.title")}>
+        {TYPES.map((type) => (
+          <button key={type} type="button" role="tab" className="fuel-tab" aria-selected={txType === type} onClick={() => chooseType(type)}>
+            {t(`txTypes.${type}`)}
+          </button>
+        ))}
+      </div>
+
       <section className="fuel-card" aria-label={t("tx.title")}>
+        {filters.flag ? (
+          <div className="fuel-header__row">
+            <span className="fuel-pill is-orange">{t(`flags.${filters.flag}`)}</span>
+            <button type="button" className="fuel-btn is-small" onClick={clearFlag}>{t("txFilters.clearCheck")}</button>
+          </div>
+        ) : null}
         <div className="fuel-filters">
           <label className="fuel-field" style={{ flex: "2 1 220px" }}>{t("tx.search")}
             <input className="fuel-input" type="search" value={filters.search} onChange={setFilter("search")} placeholder={t("tx.searchPlaceholder")} />
@@ -422,12 +468,14 @@ function FuelTransactions() {
           <label className="fuel-field">{t("tx.dateTo")}
             <input className="fuel-input" type="date" value={filters.date_to} onChange={setFilter("date_to")} />
           </label>
-          <label className="fuel-field">{t("tx.class")}
-            <select className="fuel-select" value={filters.equipment_class} onChange={setFilter("equipment_class")}>
-              <option value="">{t("tx.allClasses")}</option>
-              {CLASSES.map((c) => <option key={c} value={c}>{t(`classes.${c}`)}</option>)}
-            </select>
-          </label>
+          {txType === "fill" ? (
+            <label className="fuel-field">{t("tx.class")}
+              <select className="fuel-select" value={filters.equipment_class} onChange={setFilter("equipment_class")}>
+                <option value="">{t("tx.allClasses")}</option>
+                {CLASSES.map((c) => <option key={c} value={c}>{t(`classes.${c}`)}</option>)}
+              </select>
+            </label>
+          ) : null}
           <label className="fuel-field">{t("tx.tank")}
             <select className="fuel-select" value={filters.tank_id} onChange={setFilter("tank_id")}>
               <option value="">{t("tx.allTanks")}</option>
@@ -449,7 +497,16 @@ function FuelTransactions() {
         </div>
       </section>
 
-      {data ? (
+      {data && txType !== "fill" ? (
+        <div className="fuel-header__row" style={{ gap: 18, fontSize: 14 }}>
+          <span><strong>{n(data.total, 0)}</strong> · {t(`txTypes.${txType}`)}</span>
+          <span className={`fuel-pill ${data.summary.needs_review ? "is-orange" : "is-green"}`}>
+            {n(data.summary.needs_review, 0)} {t("tx.summaryNeedReview")}
+          </span>
+        </div>
+      ) : null}
+
+      {data && txType === "fill" ? (
         <div className="fuel-header__row" style={{ gap: 18, fontSize: 14 }}>
           <span><strong>{n(data.summary.fills, 0)}</strong> {t("tx.summaryFills")}</span>
           <span><strong>{n(data.summary.litres, 0)} {t("units.l")}</strong>{data.summary.price_per_l ? ` · ${t("tx.summaryAt", { price: n(data.summary.price_per_l, 2) })}` : ""}</span>
@@ -475,11 +532,31 @@ function FuelTransactions() {
               <thead>
                 <tr>
                   <th>{t("tx.cols.when")}</th>
-                  <th>{t("tx.cols.equipment")}</th>
-                  <th className="is-num">{t("tx.cols.litres")}</th>
-                  <th className="is-num">{t("tx.cols.meter")}</th>
-                  <th className="is-num">{t("tx.cols.since")}</th>
-                  <th>{t("tx.cols.tank")}</th>
+                  {txType === "fill" ? (
+                    <>
+                      <th>{t("tx.cols.equipment")}</th>
+                      <th className="is-num">{t("tx.cols.litres")}</th>
+                      <th className="is-num">{t("tx.cols.meter")}</th>
+                      <th className="is-num">{t("tx.cols.since")}</th>
+                      <th>{t("tx.cols.tank")}</th>
+                    </>
+                  ) : null}
+                  {txType === "delivery" ? (
+                    <>
+                      <th>{t("txCols.supplier")}</th>
+                      <th>{t("txCols.reference")}</th>
+                      <th>{t("tx.cols.tank")}</th>
+                      <th className="is-num">{t("txCols.invoiced")}</th>
+                      <th className="is-num">{t("txCols.received")}</th>
+                    </>
+                  ) : null}
+                  {txType === "transfer" ? (
+                    <>
+                      <th>{t("txCols.from")}</th>
+                      <th>{t("txCols.to")}</th>
+                      <th className="is-num">{t("tx.cols.litres")}</th>
+                    </>
+                  ) : null}
                   <th>{t("tx.cols.attendant")}</th>
                   <th>{t("tx.cols.source")}</th>
                   <th>{t("tx.cols.status")}</th>
@@ -498,17 +575,37 @@ function FuelTransactions() {
                         setSelected(row);
                       }
                     }}
-                    aria-label={`${row.equipment_code} ${n(row.litres)} ${t("units.l")} · ${dateTime(row.occurred_at)}`}
+                    aria-label={`${row.equipment_code || row.supplier || row.tank_code} ${n(row.litres)} ${t("units.l")} · ${dateTime(row.occurred_at)}`}
                   >
                     <td style={{ whiteSpace: "nowrap" }}>{dateTime(row.occurred_at)}</td>
-                    <td>
-                      <strong>{row.equipment_code}</strong>
-                      <span className="fuel-row-sub">{row.equipment_class ? t(`classes.${row.equipment_class}`) : ""}</span>
-                    </td>
-                    <td className="is-num"><strong>{n(row.litres)}</strong></td>
-                    <td className="is-num">{row.meter_broken ? "—" : n(row.hour_meter ?? row.odometer)}</td>
-                    <td className="is-num">{row.meter_since_last !== null ? `${n(row.meter_since_last)} ${unitLabel(row)}` : "—"}</td>
-                    <td>{row.tank_code}</td>
+                    {txType === "fill" ? (
+                      <>
+                        <td>
+                          <strong>{row.equipment_code}</strong>
+                          <span className="fuel-row-sub">{row.equipment_class ? t(`classes.${row.equipment_class}`) : ""}</span>
+                        </td>
+                        <td className="is-num"><strong>{n(row.litres)}</strong></td>
+                        <td className="is-num">{row.meter_broken ? "—" : n(row.hour_meter ?? row.odometer)}</td>
+                        <td className="is-num">{row.meter_since_last !== null ? `${n(row.meter_since_last)} ${unitLabel(row)}` : "—"}</td>
+                        <td>{row.tank_code}</td>
+                      </>
+                    ) : null}
+                    {txType === "delivery" ? (
+                      <>
+                        <td><strong>{row.supplier || "—"}</strong></td>
+                        <td>{row.reference || "—"}</td>
+                        <td>{row.tank_code}</td>
+                        <td className="is-num">{n(row.invoiced_l, 0)}</td>
+                        <td className="is-num"><strong>{n(row.litres, 0)}</strong></td>
+                      </>
+                    ) : null}
+                    {txType === "transfer" ? (
+                      <>
+                        <td>{row.tank_code}</td>
+                        <td>{row.dest_tank_code}</td>
+                        <td className="is-num"><strong>{n(row.litres)}</strong></td>
+                      </>
+                    ) : null}
                     <td>{row.attendant_name || "—"}</td>
                     <td>{t(`sources.${row.source}`)}</td>
                     <td>

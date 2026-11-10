@@ -2,7 +2,10 @@
  * Fuel Management strings (Phase 1).
  * Mongolian follows the Target Design (canvas v17); English follows
  * the earlier English canvas. Placeholders use {name}.
+ * Phase 2 strings live in fuelTranslationsPhase2.js and are merged in below.
  */
+
+import { fuelPhase2 } from "./fuelTranslationsPhase2.js";
 
 export const fuelTranslations = {
   EN: {
@@ -720,3 +723,18 @@ export function fmt(template, values = {}) {
     values[key] === undefined || values[key] === null ? match : String(values[key])
   );
 }
+
+/* Merge the Phase 2 strings into the same EN / MN trees. */
+function mergeInto(target, source) {
+  Object.entries(source).forEach(([key, value]) => {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      target[key] = target[key] && typeof target[key] === "object" ? target[key] : {};
+      mergeInto(target[key], value);
+    } else {
+      target[key] = value;
+    }
+  });
+}
+
+mergeInto(fuelTranslations.EN, fuelPhase2.EN);
+mergeInto(fuelTranslations.MN, fuelPhase2.MN);

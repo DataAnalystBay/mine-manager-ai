@@ -40,6 +40,8 @@ function PhoneToday() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const toReview = data ? data.items.filter((item) => item.status === "needs_review").length : 0;
+
   const signOut = () => {
     logout();
     navigate("/login", { replace: true });
@@ -55,6 +57,7 @@ function PhoneToday() {
         <div className="fuel-phone__stats">
           <div className="fuel-phone__stat"><b>{data ? n(data.fills, 0) : "—"}</b><span>{t("phone.fillsToday")}</span></div>
           <div className="fuel-phone__stat"><b>{data ? `${n(data.litres, 0)} ${t("units.l")}` : "—"}</b><span>{t("phone.dispensed")}</span></div>
+          <div className="fuel-phone__stat"><b>{data ? n(toReview, 0) : "—"}</b><span>{t("phone.toReview")}</span></div>
         </div>
       </PhoneHeader>
 
@@ -105,6 +108,10 @@ function PhoneToday() {
         ) : null}
 
         {!data && !error ? <p role="status" className="fuel-note">{t("common.loading")}</p> : null}
+
+        <Link className="fuel-phone__save" to="/app/fuel/phone/shift" style={{ display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>
+          {t("phone.endShift")}
+        </Link>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           {!isFuelAttendant(user?.role) ? (

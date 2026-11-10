@@ -2,14 +2,15 @@ import { NavLink, Outlet } from "react-router-dom";
 import AddIcon from "@mui/icons-material/Add";
 import PropaneTankOutlinedIcon from "@mui/icons-material/PropaneTankOutlined";
 import ListIcon from "@mui/icons-material/FormatListBulleted";
+import LocalShippingOutlinedIcon from "@mui/icons-material/LocalShippingOutlined";
 
 import useFuelText from "../useFuelText";
 import useOnline from "../useOnline";
 import "../fuel.css";
 
 /*
- * Phone shell for M1–M4 (Target Design): full screen, big touch
- * targets, bottom menu. Delivery and end-of-shift join in Phase 2.
+ * Phone shell for M1–M6 (Target Design): full screen, big touch
+ * targets, bottom menu. End of shift opens from Today.
  */
 
 function PhoneLayout() {
@@ -27,6 +28,10 @@ function PhoneLayout() {
         <NavLink to="/app/fuel/phone/dip">
           <PropaneTankOutlinedIcon aria-hidden="true" />
           {t("phone.dip")}
+        </NavLink>
+        <NavLink to="/app/fuel/phone/delivery">
+          <LocalShippingOutlinedIcon aria-hidden="true" />
+          {t("phone.delivery")}
         </NavLink>
         <NavLink to="/app/fuel/phone/today">
           <ListIcon aria-hidden="true" />

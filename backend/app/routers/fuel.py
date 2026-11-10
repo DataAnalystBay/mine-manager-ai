@@ -279,6 +279,7 @@ def read_transactions(
     source: Optional[str] = Query(None),
     status_filter: Optional[str] = Query(None, alias="status"),
     search: Optional[str] = Query(None, max_length=100),
+    flag: Optional[str] = Query(None, max_length=40),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     tenant: dict = Depends(fuel_tenant),
@@ -295,6 +296,7 @@ def read_transactions(
         source=source,
         status_filter=status_filter,
         search=search,
+        flag=flag,
         page=page,
         page_size=page_size,
     )
