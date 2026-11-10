@@ -15,7 +15,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.models.fuel import FuelAnomaly, FuelImportBatch, FuelTransaction
-from app.services.fuel import anomaly_service, consumption, explanations, plan_service, quality_service, reconciliation
+from app.services.fuel import action_service, anomaly_service, consumption, explanations, plan_service, quality_service, reconciliation
 from app.services.fuel.common import as_utc, local_date, local_day_bounds, site_zone
 from app.services.fuel.setup_service import BASELINE_DAYS_REQUIRED, get_settings, price_on
 
@@ -193,7 +193,8 @@ def overview(db: Session, tenant: dict, user, now: datetime, month: Optional[dat
             "top": [anomaly_service.serialize(a) for a in active[:3]],
         },
         "briefing": briefing,
-        "savings": None,  # Phase 4: Actions & Savings
+        "savings": action_service.verified_in(db, tenant, first, last, rows=False),
+        "actions": action_service.summary(db, tenant, now),
         "quality": {
             "passing_pct": quality["passing_pct"],
             "records": quality["records"],

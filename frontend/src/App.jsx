@@ -102,6 +102,14 @@ const FuelAnomalies = lazy(
   () => import("./pages/fuel/FuelAnomalies")
 );
 
+const FuelActions = lazy(
+  () => import("./pages/fuel/FuelActions")
+);
+
+const FuelReport = lazy(
+  () => import("./pages/fuel/FuelReport")
+);
+
 const FuelImport = lazy(
   () => import("./pages/fuel/FuelImport")
 );
@@ -495,6 +503,22 @@ function App() {
                 path="fuel/anomalies"
                 element={
                   <FuelAnomalies />
+                }
+              />
+
+
+              <Route
+                path="fuel/actions"
+                element={
+                  <FuelActions />
+                }
+              />
+
+
+              <Route
+                path="fuel/report"
+                element={
+                  <FuelReport />
                 }
               />
 

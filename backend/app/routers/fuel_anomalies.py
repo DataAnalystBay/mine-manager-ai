@@ -15,7 +15,7 @@ from app.database import get_db
 from app.models.fuel import ANOMALY_KINDS
 from app.models.user import User
 from app.services.audit_log_service import log_audit
-from app.services.fuel import anomaly_service
+from app.services.fuel import action_service, anomaly_service
 from app.services.fuel.common import utc_now
 from app.services.module_license_service import require_module
 
@@ -41,6 +41,14 @@ class CloseRequest(BaseModel):
     note: Optional[str] = Field(default=None, max_length=4000)
     evidence_refs: list[EvidenceRef] = Field(default_factory=list, max_length=50)
     visibility: Optional[Literal["team", "restricted"]] = None
+
+
+def _detail(db: Session, tenant: dict, row, user: User) -> dict:
+    out = anomaly_service.detail(db, tenant, row)
+    out["can_restrict"] = anomaly_service.is_manager(user)
+    today = action_service._today(db, tenant, utc_now())
+    out["actions"] = [action_service.serialize(a, today) for a in action_service.for_anomaly(db, tenant, row.id)]
+    return out
 
 
 def _audit(db: Session, user: User, action: str, row, description: str) -> None:
@@ -98,9 +106,7 @@ def anomaly_detail(
     current_user: User = Depends(require_fuel_supervisor),
 ):
     row = anomaly_service.get_anomaly(db, tenant, anomaly_id, current_user)
-    out = anomaly_service.detail(db, tenant, row)
-    out["can_restrict"] = anomaly_service.is_manager(current_user)
-    return out
+    return _detail(db, tenant, row, current_user)
 
 
 @router.post("/anomalies/{anomaly_id}/investigate")
@@ -112,9 +118,7 @@ def anomaly_investigate(
 ):
     row = anomaly_service.start_investigation(db, tenant, anomaly_id, current_user, utc_now())
     _audit(db, current_user, "INVESTIGATE_FUEL_ANOMALY", row, f"Investigation opened: {row.kind}")
-    out = anomaly_service.detail(db, tenant, row)
-    out["can_restrict"] = anomaly_service.is_manager(current_user)
-    return out
+    return _detail(db, tenant, row, current_user)
 
 
 @router.post("/anomalies/{anomaly_id}/close")
@@ -130,6 +134,4 @@ def anomaly_close(
         db, current_user, "CLOSE_FUEL_ANOMALY", row,
         f"{row.close_kind}: {row.close_reason}; {len(row.evidence_refs or [])} records; visibility {row.visibility}",
     )
-    out = anomaly_service.detail(db, tenant, row)
-    out["can_restrict"] = anomaly_service.is_manager(current_user)
-    return out
+    return _detail(db, tenant, row, current_user)

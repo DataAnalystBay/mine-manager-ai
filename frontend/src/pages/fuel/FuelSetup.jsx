@@ -19,13 +19,14 @@ import {
   uploadCalibration,
 } from "../../api/fuelApi";
 import useAuth from "../../hooks/useAuth";
-import { isAdministratorRole } from "../../utils/fuelRoles";
+import { isAdministratorRole, isFuelManager } from "../../utils/fuelRoles";
+import EmailSettingsTab from "./EmailSettingsTab";
 import useFuelText from "./useFuelText";
 import "./fuel.css";
 
 /* Target Design board 08 — Fuel Setup. Changes are admin-only. */
 
-const TABS = ["equipment", "tanks", "prices", "rules", "permissions"];
+const TABS = ["equipment", "tanks", "prices", "rules", "email", "permissions"];
 const CLASSES = ["haul_truck", "excavator", "loader", "dozer", "light_vehicle", "other"];
 const TANK_KINDS = ["storage", "service", "bowser"];
 const RULE_FIELDS = [
@@ -735,7 +736,9 @@ function FuelSetup() {
   const { user } = useAuth();
   const isAdmin = isAdministratorRole(user?.role);
   const [params, setParams] = useSearchParams();
-  const tab = TABS.includes(params.get("tab")) ? params.get("tab") : "equipment";
+  // Reports & email is for Mine Managers and above.
+  const tabs = TABS.filter((key) => key !== "email" || isFuelManager(user?.role));
+  const tab = tabs.includes(params.get("tab")) ? params.get("tab") : "equipment";
 
   return (
     <div className="fuel-page">
@@ -752,7 +755,7 @@ function FuelSetup() {
       {!isAdmin ? <div className="fuel-alert is-blue"><span>{t("setup.readOnly")}</span></div> : null}
 
       <div className="fuel-tabs" role="tablist" aria-label={t("setup.title")}>
-        {TABS.map((key) => (
+        {tabs.map((key) => (
           <button
             key={key}
             type="button"
@@ -773,6 +776,7 @@ function FuelSetup() {
         {tab === "tanks" ? <TanksTab isAdmin={isAdmin} /> : null}
         {tab === "prices" ? <PricesTab isAdmin={isAdmin} /> : null}
         {tab === "rules" ? <RulesTab isAdmin={isAdmin} /> : null}
+        {tab === "email" ? <EmailSettingsTab isAdmin={isAdmin} /> : null}
         {tab === "permissions" ? <PermissionsTab /> : null}
       </section>
     </div>

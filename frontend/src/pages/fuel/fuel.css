@@ -864,3 +864,28 @@
   .fuel-hero { padding: 20px 18px; }
   .fuel-hero__panel { padding: 16px; }
 }
+
+/* Actions board (board 06) ---------------------------------------- */
+
+.fuel-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(230px, 1fr));
+  gap: 14px;
+  align-items: start;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.fuel-board__column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #eef2f7;
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .fuel-board { grid-template-columns: minmax(0, 1fr); overflow-x: visible; }
+}

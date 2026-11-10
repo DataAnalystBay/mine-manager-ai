@@ -179,3 +179,36 @@ test("Phase 3 rule codes returned by the backend have messages", async () => {
     assert.ok(fuelTranslations.MN.errors[code], code);
   }
 });
+
+/* Phase 4: actions, savings, monthly report, email ------------------ */
+
+test("Phase 4 pages are routed and linked in the sidebar", async () => {
+  const [app, sidebar, setup] = await Promise.all([
+    read("../src/App.jsx"),
+    read("../src/layout/Sidebar.jsx"),
+    read("../src/pages/fuel/FuelSetup.jsx"),
+  ]);
+  for (const child of ["fuel/actions", "fuel/report"]) {
+    assert.match(app, new RegExp(`path=['"]${child.replaceAll("/", "\/")}['"]`));
+  }
+  assert.match(sidebar, /path: "\/app\/fuel\/actions"/);
+  assert.match(sidebar, /path: "\/app\/fuel\/report"/);
+  assert.match(setup, /"email"/);
+});
+
+test("every Phase 4 rule code from the backend has Mongolian and English text", async () => {
+  const { fuelTranslations } = await import("../src/i18n/fuelTranslations.js");
+  const sources = await Promise.all([
+    read("../../backend/app/services/fuel/action_service.py"),
+    read("../../backend/app/routers/fuel_reports.py"),
+  ]);
+  const codes = new Set(sources.flatMap((text) => [...text.matchAll(/_error\("([a-z_]+)"|"code": "([a-z_]+)"/g)].map((m) => m[1] || m[2])));
+  assert.ok(codes.size >= 10, [...codes].join(","));
+  for (const lang of ["EN", "MN"]) {
+    for (const code of codes) assert.ok(fuelTranslations[lang].errors[code], `${lang} ${code}`);
+    for (const status of ["assigned", "in_progress", "measuring", "verified"]) assert.ok(fuelTranslations[lang].act.columns[status]);
+    for (const type of ["fuel_rate", "one_off", "none"]) assert.ok(fuelTranslations[lang].act.types[type]);
+    assert.equal(fuelTranslations[lang].act.how.lines.length, 5);
+  }
+  assert.equal(fuelTranslations.MN.act.columns.measuring, "Үр дүнг хэмжиж буй");
+});

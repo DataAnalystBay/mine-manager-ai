@@ -210,6 +210,15 @@ class FuelSettings(_Timestamps, Base):
     # Phase 2: received vs invoiced litres on a delivery.
     delivery_tolerance_pct = Column(Numeric(5, 2), nullable=False, default=0.5)
 
+    # Phase 4: morning email, monthly PDF and alerts (board 12).
+    email_morning_enabled = Column(Boolean, nullable=False, default=False)
+    email_morning_time = Column(String(5), nullable=False, default="07:30")
+    email_monthly_enabled = Column(Boolean, nullable=False, default=False)
+    email_monthly_day = Column(Integer, nullable=False, default=2)
+    email_alerts_enabled = Column(Boolean, nullable=False, default=False)
+    email_roles = Column(JSON, nullable=True)
+    report_language = Column(String(5), nullable=False, default="mn")
+
 
 class FuelTransaction(_Timestamps, Base):
     """
@@ -667,3 +676,116 @@ class FuelMonthlyPlan(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+ACTION_STATUSES = ("assigned", "in_progress", "measuring", "verified", "cancelled")
+SAVINGS_TYPES = ("fuel_rate", "one_off", "none")
+
+
+class FuelAction(Base):
+    """Who fixes what, and the saving it brought (board 06).
+
+    A `fuel_rate` saving is measured from fills: the unit's L/h in the 14
+    days before the work started against its L/h after the work was done
+    (at least 7 days of fills), times the hours run after. It counts only
+    once a manager signs it off.
+    """
+
+    __tablename__ = "fuel_actions"
+
+    __table_args__ = (
+        Index("ix_fuel_actions_tenant_status", "company_id", "mine_id", "status"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    title = Column(String(300), nullable=False)
+    description = Column(Text, nullable=True)
+    anomaly_id = Column(Integer, ForeignKey("fuel_anomalies.id", ondelete="SET NULL"), nullable=True)
+
+    # equipment | tank | transaction | day | none
+    subject_type = Column(String(20), nullable=False, default="none")
+    subject_id = Column(Integer, nullable=True)
+    subject_code = Column(String(60), nullable=True)
+
+    owner_user_id = Column(Integer, nullable=True)
+    owner_name = Column(String(255), nullable=True)
+    owner_team = Column(String(120), nullable=True)
+    due_date = Column(Date, nullable=True)
+
+    status = Column(String(20), nullable=False, default="assigned")
+    savings_type = Column(String(20), nullable=False, default="none")
+    expected_litres_month = Column(Numeric(12, 1), nullable=True)
+    expected_cost = Column(Numeric(14, 0), nullable=True)
+    expected_period = Column(String(10), nullable=True)  # month | one_off
+
+    started_on = Column(Date, nullable=True)
+    done_on = Column(Date, nullable=True)
+    measurement = Column(JSON, nullable=True)
+
+    verified_litres = Column(Numeric(12, 1), nullable=True)
+    verified_cost = Column(Numeric(14, 0), nullable=True)
+    verified_by_id = Column(Integer, nullable=True)
+    verified_by_name = Column(String(255), nullable=True)
+    verified_at = Column(DateTime(timezone=True), nullable=True)
+
+    note = Column(Text, nullable=True)
+    history = Column(JSON, nullable=False, default=list)
+    executive_action_id = Column(Integer, nullable=True)
+
+    created_by_id = Column(Integer, nullable=True)
+    created_by_name = Column(String(255), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class FuelEmailLog(Base):
+    """Every morning email, monthly PDF and alert sent (or skipped)."""
+
+    __tablename__ = "fuel_email_log"
+
+    __table_args__ = (
+        Index("ix_fuel_email_log_tenant_kind", "company_id", "mine_id", "kind", "period_key"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("company_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    mine_id = Column(
+        Integer,
+        ForeignKey("mine_settings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    # morning | monthly | alert | test
+    kind = Column(String(20), nullable=False)
+    period_key = Column(String(40), nullable=False)
+    automatic = Column(Boolean, nullable=False, default=True)
+    recipients = Column(Integer, nullable=False, default=0)
+    # sent | failed | skipped
+    status = Column(String(20), nullable=False)
+    error = Column(String(500), nullable=True)
+    sent_by_name = Column(String(255), nullable=True)
+    sent_at = Column(DateTime(timezone=True), nullable=False)

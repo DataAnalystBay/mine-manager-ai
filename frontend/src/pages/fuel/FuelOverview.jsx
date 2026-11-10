@@ -214,7 +214,15 @@ function FuelOverview() {
         >
           <Link to="/app/fuel/anomalies" style={{ fontWeight: 800, fontSize: 13 }}>{t("ov.kpi.review")}</Link>
         </KpiCard>
-        <KpiCard label={t("ov.kpi.savings")} dashed lines={[t("ov.kpi.savingsLater")]} />
+        <KpiCard
+          label={t("ov.kpi.savings")}
+          pill={data.savings?.count ? t("ov.status.verified") : null}
+          pillTone="is-green"
+          value={data.savings?.count ? money(data.savings.cost, t, n) : undefined}
+          lines={[data.savings?.count ? t("ovP4.savingsLine", { litres: n(data.savings.litres, 0), n: data.savings.count }) : t("ovP4.noSavings")]}
+        >
+          <Link to="/app/fuel/actions" style={{ fontWeight: 800, fontSize: 13 }}>{t("ovP4.openBoard")}</Link>
+        </KpiCard>
       </section>
 
       <section className="fuel-split">
@@ -322,9 +330,33 @@ function FuelOverview() {
             </div>
             <Link to="/app/fuel/import" style={{ fontWeight: 800, fontSize: 13 }}>{t("nav.import")}</Link>
           </div>
-          <div className="fuel-card is-dashed">
-            <h2 className="fuel-section-title" style={{ margin: 0 }}>{t("ov.actionsTitle")}</h2>
-            <div className="fuel-note" style={{ margin: 0 }}>{t("ov.actionsLater")}</div>
+          <div className="fuel-card">
+            <div className="fuel-header__row" style={{ justifyContent: "space-between" }}>
+              <h2 className="fuel-section-title" style={{ margin: 0 }}>{t("ov.actionsTitle")}</h2>
+              <Link to="/app/fuel/actions" style={{ fontWeight: 800, fontSize: 13 }}>{t("ovP4.openBoard")}</Link>
+            </div>
+            {data.actions ? (
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, textAlign: "center" }}>
+                  {[
+                    ["openActions", data.actions.open, "#0f172a"],
+                    ["overdueActions", data.actions.overdue, data.actions.overdue ? "#b91c1c" : "#0f172a"],
+                    ["verifiedActions", data.actions.verified_count, "#166534"],
+                  ].map(([key, value, color]) => (
+                    <div key={key} style={{ padding: "8px 4px", borderRadius: 12, background: "#f8fafc" }}>
+                      <div style={{ fontSize: 24, fontWeight: 900, color }}>{value}</div>
+                      <div className="fuel-row-sub" style={{ fontSize: 12 }}>{t(`ovP4.${key}`)}</div>
+                    </div>
+                  ))}
+                </div>
+                {data.actions.next_due ? (
+                  <div className="fuel-note" style={{ margin: 0 }}>
+                    <strong>{t("ovP4.nextDue")}</strong> {data.actions.next_due.title}
+                    {data.actions.next_due.owner_name ? ` · ${data.actions.next_due.owner_name}` : ""} · {day(data.actions.next_due.due_date)}
+                  </div>
+                ) : data.actions.open === 0 && data.actions.verified_count === 0 ? <div className="fuel-note" style={{ margin: 0 }}>{t("ovP4.noActions")}</div> : null}
+              </>
+            ) : null}
           </div>
         </div>
       </section>

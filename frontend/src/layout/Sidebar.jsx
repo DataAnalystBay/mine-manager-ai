@@ -96,6 +96,8 @@ import PhoneAndroidIcon
 import PropaneTankOutlinedIcon from "@mui/icons-material/PropaneTankOutlined";
 import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
 import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
+import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
+import SummarizeOutlinedIcon from "@mui/icons-material/SummarizeOutlined";
 import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
 
 import KeyboardArrowDownIcon
@@ -120,7 +122,7 @@ import {
 
 /*
  * Fuel Management navigation (Target Design canvas v17), in three
- * groups: Operate (01–03), Analyse & act (04–05), Data & setup (07–08).
+ * groups: Operate (01–03), Analyse & act (04–06, 12), Data & setup (07–08).
  * Only pages that exist are listed; later phases add the rest.
  */
 const fuelNavItems = [
@@ -151,6 +153,16 @@ const fuelNavItems = [
     labelKey: "fuel.nav.anomalies",
     path: "/app/fuel/anomalies",
     icon: ReportProblemOutlinedIcon,
+  },
+  {
+    labelKey: "fuel.nav.actions",
+    path: "/app/fuel/actions",
+    icon: TaskAltOutlinedIcon,
+  },
+  {
+    labelKey: "fuel.nav.report",
+    path: "/app/fuel/report",
+    icon: SummarizeOutlinedIcon,
   },
   {
     labelKey: "fuel.nav.import",

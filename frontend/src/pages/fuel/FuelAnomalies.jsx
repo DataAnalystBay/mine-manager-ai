@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Bar,
   BarChart,
@@ -200,6 +200,7 @@ function Records({ records, t, n, dateTime }) {
 }
 
 function Detail({ a, t, raw, n, day, dateTime, onChanged, canRestrict, initialClose }) {
+  const navigate = useNavigate();
   const [showRecords, setShowRecords] = useState(false);
   const [closing, setClosing] = useState(a.status === "closed" ? null : initialClose);
   const [busy, setBusy] = useState(false);
@@ -300,13 +301,38 @@ function Detail({ a, t, raw, n, day, dateTime, onChanged, canRestrict, initialCl
           {a.status === "open" ? (
             <button type="button" className="fuel-btn" onClick={investigate} disabled={busy}>{t("anom.startInvestigation")}</button>
           ) : null}
-          <button type="button" className="fuel-btn" disabled aria-label={`${t("anom.createAction")} · ${t("anom.phase4")}`}>
-            {t("anom.createAction")} <span className="fuel-pill is-gray" style={{ marginLeft: 6 }}>{t("anom.phase4")}</span>
+          <button
+            type="button"
+            className="fuel-btn"
+            title={t("anomP4.createTitle")}
+            onClick={() => {
+              const first = a.explanation.steps[0];
+              const title = first ? t(`anom.steps.${first}`, stepParams) : anomalyTitle(a, t, n, day);
+              navigate(`/app/fuel/actions?anomaly=${a.id}&title=${encodeURIComponent(title)}`);
+            }}
+          >
+            {t("anom.createAction")}
           </button>
           <button type="button" className="fuel-btn is-primary" onClick={() => setClosing("explained")}>{t("anom.closeExplained")}</button>
           <button type="button" className="fuel-btn" onClick={() => setClosing("dismissed")}>{t("anom.dismiss")}</button>
         </div>
       )}
+
+      {a.actions?.length ? (
+        <section className="fuel-stack" style={{ gap: 6 }}>
+          <div className="fuel-card-label" style={{ letterSpacing: "0.06em" }}>{t("anomP4.actionsTitle")}</div>
+          {a.actions.map((action) => (
+            <Link key={action.id} to={`/app/fuel/actions?id=${action.id}`} className="fuel-anomaly" style={{ textDecoration: "none" }}>
+              <span className="fuel-anomaly__title">{action.title}</span>
+              <span className="fuel-anomaly__line">
+                {t(`act.columns.${action.status}`)}
+                {action.owner_name ? ` · ${action.owner_name}` : ""}
+                {action.due_date ? ` · ${day(action.due_date)}` : ""}
+              </span>
+            </Link>
+          ))}
+        </section>
+      ) : null}
 
       {a.history?.length ? (
         <details>

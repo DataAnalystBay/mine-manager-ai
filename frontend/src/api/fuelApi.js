@@ -249,3 +249,47 @@ export const investigateAnomaly = (id) =>
 
 export const closeAnomaly = (id, body) =>
   data(client.post(`/fuel/anomalies/${id}/close`, body));
+
+/* Phase 4: actions, savings, monthly report, email ---------------- */
+
+export const listActions = () => data(client.get("/fuel/actions", { timeout: 60000 }));
+
+export const getAction = (id) => data(client.get(`/fuel/actions/${id}`));
+
+export const createAction = (body) => data(client.post("/fuel/actions", body));
+
+export const updateAction = (id, body) => data(client.patch(`/fuel/actions/${id}`, body));
+
+export const measureAction = (id) => data(client.post(`/fuel/actions/${id}/measure`));
+
+export const verifyAction = (id, body) => data(client.post(`/fuel/actions/${id}/verify`, body));
+
+export const getMonthlyReport = (month, lang) =>
+  data(client.get("/fuel/reports/monthly", { params: { ...(month ? { month } : {}), ...(lang ? { lang } : {}) }, timeout: 60000 }));
+
+export const downloadMonthlyPdf = async (month, lang) => {
+  const response = await client.get("/fuel/reports/monthly.pdf", {
+    params: { ...(month ? { month } : {}), ...(lang ? { lang } : {}) },
+    responseType: "blob",
+    timeout: 120000,
+  });
+  const url = URL.createObjectURL(response.data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `fuel_report_${month || "month"}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+export const getMorningPreview = () => data(client.get("/fuel/reports/morning-preview", { timeout: 60000 }));
+
+export const sendReport = (kind, month) =>
+  data(client.post("/fuel/reports/send", { kind, ...(month ? { month } : {}) }, { timeout: 120000 }));
+
+export const getEmailSettings = () => data(client.get("/fuel/email-settings"));
+
+export const updateEmailSettings = (body) => data(client.put("/fuel/email-settings", body));
+
+export const getEmailLog = () => data(client.get("/fuel/email-log"));

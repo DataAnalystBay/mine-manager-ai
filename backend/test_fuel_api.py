@@ -60,6 +60,9 @@ TABLES = (
     "fuel_import_aliases",
     "fuel_anomalies",
     "fuel_monthly_plans",
+    "fuel_actions",
+    "fuel_email_log",
+    "executive_actions",
 )
 
 
@@ -421,7 +424,8 @@ class FuelApiContractTests(unittest.TestCase):
         body = overview.json()
         self.assertEqual(body["plan"]["litres"], 66000.0)
         self.assertIn("counts", body["anomalies"])
-        self.assertIsNone(body["savings"])
+        self.assertEqual(body["savings"], {"count": 0, "cost": 0, "litres": 0})  # Phase 4: verified savings
+        self.assertIn("overdue", body["actions"])
 
         # Viewers see the Overview but not the anomaly list; attendants use the phone.
         self.as_user("Viewer", 42)
@@ -430,6 +434,61 @@ class FuelApiContractTests(unittest.TestCase):
         self.as_user("Fuel Attendant", 43)
         self.assertEqual(client.get("/api/fuel/overview").status_code, 403)
         self.assertEqual(client.get("/api/fuel/consumption").status_code, 403)
+
+    def test_phase4_actions_reports_and_email(self):
+        client = self.client
+        self.as_user("Superintendent", 51, name="С.Бат")
+        created = client.post("/api/fuel/actions", json={
+            "title": "Check unit numbers on 7 fills", "owner_name": "С.Бат", "owner_team": "Түлшний ахлах", "due_date": "2026-01-01",
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        action = created.json()
+        self.assertEqual((action["status"], action["savings_type"]), ("assigned", "none"))
+
+        board = client.get("/api/fuel/actions").json()
+        self.assertTrue(any(item["id"] == action["id"] and item["overdue"] for item in board["items"]))
+        self.assertGreaterEqual(board["summary"]["overdue"], 1)
+        self.assertFalse(board["can_verify"])
+
+        refused = client.patch(f"/api/fuel/actions/{action['id']}", json={"status": "verified"})
+        self.assertEqual(refused.status_code, 422)
+        today = client.get("/api/fuel/overview").json()["today"]
+        done = client.patch(f"/api/fuel/actions/{action['id']}", json={"done_on": today})
+        self.assertEqual(done.json()["status"], "measuring", done.text)
+        self.assertEqual(client.post(f"/api/fuel/actions/{action['id']}/verify", json={}).status_code, 403)
+
+        self.as_user("Viewer", 52)
+        self.assertEqual(client.get("/api/fuel/actions").status_code, 200)
+        self.assertEqual(client.post("/api/fuel/actions", json={"title": "x"}).status_code, 403)
+        pdf = client.get("/api/fuel/reports/monthly.pdf")
+        self.assertEqual(pdf.status_code, 200, pdf.text)
+        self.assertEqual(pdf.headers["content-type"], "application/pdf")
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        self.assertEqual(client.get("/api/fuel/reports/morning-preview").status_code, 403)
+
+        self.as_user("Mine Manager", 53, name="Э.Дорж")
+        verified = client.post(f"/api/fuel/actions/{action['id']}/verify", json={"note": "Шалгасан"})
+        self.assertEqual(verified.status_code, 200, verified.text)
+        self.assertEqual((verified.json()["status"], verified.json()["verified_by_name"]), ("verified", "Э.Дорж"))
+        preview = client.get("/api/fuel/reports/morning-preview")
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertTrue(preview.json()["subject"].startswith("Түлш · "))
+        self.assertEqual(client.get("/api/fuel/reports/monthly", params={"month": "2026-11"}).status_code, 200)
+        with patch.dict(os.environ, {"MS_GRAPH_TENANT_ID": "", "MS_GRAPH_CLIENT_ID": "", "MS_GRAPH_CLIENT_SECRET": "", "MS_GRAPH_SENDER": ""}):
+            sent = client.post("/api/fuel/reports/send", json={"kind": "test"})
+        self.assertEqual(sent.status_code, 422, sent.text)
+        self.assertEqual(sent.json()["detail"]["code"], "email_not_configured")
+        self.assertEqual(client.get("/api/fuel/email-log").json()[0]["status"], "skipped")
+        self.assertEqual(client.put("/api/fuel/email-settings", json={"email_morning_enabled": True}).status_code, 403)
+
+        self.as_user("Administrator", 1, name="Admin")
+        settings = client.put("/api/fuel/email-settings", json={
+            "email_morning_enabled": True, "email_morning_time": "07:15", "email_roles": ["Mine Manager"], "report_language": "en",
+        })
+        self.assertEqual(settings.status_code, 200, settings.text)
+        self.assertEqual((settings.json()["email_morning_time"], settings.json()["email_roles"]), ("07:15", ["Mine Manager"]))
+        self.assertEqual(client.put("/api/fuel/email-settings", json={"email_morning_time": "25:00"}).status_code, 422)
+        self.assertEqual(client.put("/api/fuel/email-settings", json={"email_roles": ["Boss"]}).status_code, 422)
 
     def test_unlicensed_site_and_viewer_are_refused(self):
         self.as_user("Administrator", 21, company_id=2)

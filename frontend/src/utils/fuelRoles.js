@@ -26,5 +26,9 @@ export const canRecordFuel = (role) =>
 export const isAdministratorRole = (role) =>
   normalize(role) === "administrator";
 
+// Mine Manager and above: verify savings, email reports, restricted cases.
+export const isFuelManager = (role) =>
+  ["mine manager", "general manager", "administrator"].includes(normalize(role));
+
 export const homePathForRole = (role) =>
   isFuelAttendant(role) ? FUEL_PHONE_HOME : "/app";
