@@ -425,13 +425,15 @@ def serialize(trip: DispatchTrip, names: dict) -> dict:
         "cycle_spans_delay": bool(trip.cycle_spans_delay),
         "source": trip.source,
         "recorded_by_name": trip.recorded_by_name,
+        "received_at": iso(trip.received_at),
+        "import_batch_id": trip.import_batch_id,
         "status": trip.status,
         "flags": trip.flags or [],
         "note": trip.note,
     }
 
 
-def list_trips(
+def _filtered(
     db: Session,
     tenant: dict,
     *,
@@ -440,10 +442,8 @@ def list_trips(
     truck_id: Optional[int] = None,
     material_id: Optional[int] = None,
     source: Optional[str] = None,
-    tab: str = "all",
-    page: int = 1,
-    page_size: int = 50,
-) -> dict:
+    q: Optional[str] = None,
+):
     base = db.query(DispatchTrip).filter_by(**scope(tenant))
     if shift_id is not None:
         base = base.filter(DispatchTrip.shift_id == shift_id)
@@ -455,22 +455,52 @@ def list_trips(
         base = base.filter(DispatchTrip.material_id == material_id)
     if source:
         base = base.filter(DispatchTrip.source == source)
+    text = (q or "").strip()
+    if text:
+        like = f"%{text.replace('%', '').replace('_', '')}%"
+        units = [
+            r[0] for r in db.query(Equipment.id).filter_by(**scope(tenant)).filter(Equipment.code.ilike(like)).all()
+        ]
+        conditions = [DispatchTrip.driver_name.ilike(like), DispatchTrip.note.ilike(like)]
+        if units:
+            conditions += [DispatchTrip.truck_equipment_id.in_(units), DispatchTrip.loader_equipment_id.in_(units)]
+        number = text.lstrip("#№ ")
+        if number.isdigit():
+            conditions.append(DispatchTrip.seq == int(number))
+        base = base.filter(or_(*conditions))
+    return base
 
+
+def _tab(base, tab: str):
     live = base.filter(DispatchTrip.status != "void")
-    counts = {
-        "all": live.count(),
-        "open": live.filter(DispatchTrip.lifecycle == "open").count(),
-        "review": live.filter(DispatchTrip.status == "needs_review").count(),
-        "corrected": live.filter(DispatchTrip.status == "corrected").count(),
-        "void": base.filter(DispatchTrip.status == "void").count(),
-    }
-    query = {
+    return {
         "open": live.filter(DispatchTrip.lifecycle == "open"),
         "review": live.filter(DispatchTrip.status == "needs_review"),
         "corrected": live.filter(DispatchTrip.status == "corrected"),
         "void": base.filter(DispatchTrip.status == "void"),
     }.get(tab, live)
 
+
+def list_trips(
+    db: Session,
+    tenant: dict,
+    *,
+    shift_id: Optional[int] = None,
+    loader_id: Optional[int] = None,
+    truck_id: Optional[int] = None,
+    material_id: Optional[int] = None,
+    source: Optional[str] = None,
+    q: Optional[str] = None,
+    tab: str = "all",
+    page: int = 1,
+    page_size: int = 50,
+) -> dict:
+    base = _filtered(
+        db, tenant, shift_id=shift_id, loader_id=loader_id, truck_id=truck_id,
+        material_id=material_id, source=source, q=q,
+    )
+    counts = {key: _tab(base, key).count() for key in ("all", "open", "review", "corrected", "void")}
+    query = _tab(base, tab)
     total = query.count()
     rows = (
         query.order_by(DispatchTrip.loaded_at.desc(), DispatchTrip.id.desc())
@@ -478,8 +508,25 @@ def list_trips(
         .limit(page_size)
         .all()
     )
+    # Nominal tonnes of the live trips; None when any of them has no factor.
+    live = _tab(base, "all")
+    missing = live.filter(DispatchTrip.nominal_t.is_(None)).count()
+    tonnes = live.with_entities(func.sum(DispatchTrip.nominal_t)).scalar()
     names = _lookups(db, tenant)
-    return {"items": [serialize(r, names) for r in rows], "total": total, "page": page, "counts": counts}
+    return {
+        "items": [serialize(r, names) for r in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "counts": counts,
+        "nominal_t": float(tonnes) if tonnes is not None and not missing else None,
+        "trips_without_factor": missing,
+    }
+
+
+def export_rows(db: Session, tenant: dict, *, tab: str = "all", limit: int = 20_000, **filters) -> list[DispatchTrip]:
+    query = _tab(_filtered(db, tenant, **filters), tab)
+    return query.order_by(DispatchTrip.loaded_at, DispatchTrip.id).limit(limit).all()
 
 
 def history(db: Session, tenant: dict, trip_id: int) -> list[dict]:

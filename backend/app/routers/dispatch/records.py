@@ -1,6 +1,7 @@
 """
-Mine Dispatch records API, Phase D2: shifts, plans, assignments, trips,
-delays and the phone sync. Pages arrive in D3; phone screens in D6.
+Mine Dispatch records API: shifts, plans, assignments, trips, delays and
+the phone sync (D2), plus the D3 page helpers (nearby shifts, people,
+trip search, Excel exports). Pages 03/04/05 are D3; phone screens D6.
 """
 
 from __future__ import annotations
@@ -9,10 +10,11 @@ import logging
 from datetime import date
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import (
+    normalize_role,
     require_dispatch_approver,
     require_dispatch_reader,
     require_dispatch_recorder,
@@ -20,6 +22,7 @@ from app.auth.dependencies import (
 )
 from app.database import get_db
 from app.models.dispatch import DispatchDelayReason
+from app.models.dispatch_records import DispatchDelay
 from app.models.equipment import Equipment
 from app.models.user import User
 from app.schemas.dispatch_records import (
@@ -42,13 +45,14 @@ from app.services.audit_log_service import log_audit
 from app.services.dispatch import (
     assignment_service,
     delay_service,
+    export_service,
     phone_service,
     plan_service,
     shift_service,
     sync_service,
     trip_service,
 )
-from app.services.dispatch.common import scope, utc_now
+from app.services.dispatch.common import as_utc, scope, utc_now
 from app.services.module_license_service import require_module
 
 
@@ -99,6 +103,45 @@ def read_current_shift(
     shift_service.refresh_status(row, now)
     db.commit()
     return shift_service.serialize(db, tenant, row)
+
+
+@router.get("/shifts/nearby")
+def read_nearby_shifts(
+    before: int = Query(2, ge=0, le=6),
+    after: int = Query(2, ge=0, le=6),
+    tenant: dict = Depends(dispatch_tenant),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_dispatch_reader),
+):
+    """The shift running now and the ones around it, oldest first (shift pickers on 03–05)."""
+
+    now = utc_now()
+    rows = shift_service.nearby(db, tenant, now, before, after)
+    for row in rows:
+        shift_service.refresh_status(row, now)
+    db.commit()
+    return [
+        {**shift_service.serialize(db, tenant, r), "is_current": as_utc(r.starts_at) <= now < as_utc(r.ends_at)}
+        for r in rows
+    ]
+
+
+@router.get("/people")
+def read_people(
+    role: Literal["load checker", "dispatcher"] = Query("load checker"),
+    tenant: dict = Depends(dispatch_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_dispatch_reader),
+):
+    """Active users with a Dispatch role, for the checker picker on 03."""
+
+    rows = (
+        db.query(User)
+        .filter(User.company_id == current_user.company_id, User.is_active.is_(True))
+        .order_by(User.full_name)
+        .all()
+    )
+    return [{"id": u.id, "name": u.full_name or u.email} for u in rows if normalize_role(u.role) == role]
 
 
 @router.post("/shifts", status_code=201)
@@ -284,6 +327,7 @@ def read_trips(
     truck_id: Optional[int] = Query(None),
     material_id: Optional[int] = Query(None),
     source: Optional[str] = Query(None, max_length=20),
+    q: Optional[str] = Query(None, max_length=60),
     tab: Literal["all", "open", "review", "corrected", "void"] = Query("all"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
@@ -293,7 +337,34 @@ def read_trips(
 ):
     return trip_service.list_trips(
         db, tenant, shift_id=shift_id, loader_id=loader_id, truck_id=truck_id, material_id=material_id,
-        source=source, tab=tab, page=page, page_size=page_size,
+        source=source, q=q, tab=tab, page=page, page_size=page_size,
+    )
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@router.get("/trips/export.xlsx")
+def export_trips(
+    shift_id: Optional[int] = Query(None),
+    loader_id: Optional[int] = Query(None),
+    material_id: Optional[int] = Query(None),
+    source: Optional[str] = Query(None, max_length=20),
+    q: Optional[str] = Query(None, max_length=60),
+    tab: Literal["all", "open", "review", "corrected", "void"] = Query("all"),
+    lang: Literal["mn", "en"] = Query("mn"),
+    tenant: dict = Depends(dispatch_tenant),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_dispatch_reader),
+):
+    rows = trip_service.export_rows(
+        db, tenant, tab=tab, shift_id=shift_id, loader_id=loader_id, material_id=material_id, source=source, q=q,
+    )
+    name = f"dispatch_trips_shift_{shift_id}.xlsx" if shift_id else "dispatch_trips.xlsx"
+    return Response(
+        content=export_service.trips_xlsx(db, tenant, rows, lang),
+        media_type=XLSX,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 
@@ -397,7 +468,31 @@ def read_delays(
     _: User = Depends(require_dispatch_reader),
 ):
     return delay_service.list_delays(
-        db, tenant, shift_id=shift_id, equipment_id=equipment_id, open_only=open_only, include_void=include_void
+        db, tenant, shift_id=shift_id, equipment_id=equipment_id, open_only=open_only, include_void=include_void,
+        now=utc_now(),
+    )
+
+
+@router.get("/delays/export.xlsx")
+def export_delays(
+    shift_id: int = Query(...),
+    lang: Literal["mn", "en"] = Query("mn"),
+    tenant: dict = Depends(dispatch_tenant),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_dispatch_reader),
+):
+    shift = shift_service.get_shift(db, tenant, shift_id)
+    rows = (
+        db.query(DispatchDelay)
+        .filter_by(**scope(tenant), shift_id=shift.id)
+        .filter(DispatchDelay.status != "void")
+        .order_by(DispatchDelay.started_at, DispatchDelay.id)
+        .all()
+    )
+    return Response(
+        content=export_service.delays_xlsx(db, tenant, rows, shift, utc_now(), lang),
+        media_type=XLSX,
+        headers={"Content-Disposition": f'attachment; filename="dispatch_delays_shift_{shift.id}.xlsx"'},
     )
 
 

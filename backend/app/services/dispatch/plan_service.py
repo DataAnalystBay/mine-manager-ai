@@ -216,10 +216,15 @@ def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan) -> dict:
 
     equipment = {e.id: e for e in db.query(Equipment).filter_by(**scope(tenant)).all()}
     points = {p.id: p for p in db.query(DispatchPoint).filter_by(**scope(tenant)).all()}
+    routes = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
     warnings: list[dict] = []
     total_trips = 0
     total_tonnes: Optional[Decimal] = Decimal(0)
     planned_trucks: set[int] = set()
+    uncertain_trucks = 0
+    named_people = 0
+    line_info: list[dict] = []
+    by_material: dict[int, dict] = {}
 
     for line in lines:
         loader = equipment[line.loader_equipment_id]
@@ -231,10 +236,15 @@ def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan) -> dict:
         if line.material_id is None or line.dump_point_id is None or line.load_point_id is None:
             warnings.append({"code": "line_incomplete", "severity": "warning", "equipment": loader.code})
 
+        if line.operator_name or line.operator_user_id:
+            named_people += 1
         for truck in trucks:
             unit = equipment[truck.truck_equipment_id]
             planned_trucks.add(unit.id)
+            if truck.driver_name or truck.driver_user_id:
+                named_people += 1
             if truck.uncertain:
+                uncertain_trucks += 1
                 warnings.append({"code": "truck_uncertain", "severity": "warning", "equipment": unit.code,
                                  "note": truck.uncertain_note})
             in_delay = (
@@ -272,6 +282,34 @@ def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan) -> dict:
             warnings.append({"code": "over_loader_capacity", "severity": "warning", "equipment": loader.code,
                              "limit_trips": int(float(line.planned_loads_per_hour) * working_hours)})
 
+        # Planning estimate: trucks x load time / the route's set minimum cycle.
+        route = routes.get(line.route_id)
+        reference = float(route.cycle_min_minutes) if route is not None and route.cycle_min_minutes else None
+        load_time = 60.0 / float(line.planned_loads_per_hour) if line.planned_loads_per_hour else None
+        match = rules.match_factor(len(trucks), load_time, reference)
+        sure = [t for t in trucks if not t.uncertain]
+        match_sure = rules.match_factor(len(sure), load_time, reference) if len(sure) != len(trucks) else None
+        if not trips:
+            line_tonnes = Decimal(0)
+        else:
+            line_tonnes = rules.nominal_tonnes(trips, factor.tonnes) if factor is not None else None
+        line_info.append({
+            "loader_equipment_id": line.loader_equipment_id,
+            "trucks": len(trucks),
+            "planned_trips": trips,
+            "nominal_t": float(line_tonnes) if line_tonnes is not None else None,
+            "factor_t": float(factor.tonnes) if factor is not None else None,
+            "capacity_trips": int(float(line.planned_loads_per_hour) * working_hours) if line.planned_loads_per_hour else None,
+            "match_factor": round(match, 2) if match is not None else None,
+            "match_factor_without_uncertain": round(match_sure, 2) if match_sure is not None else None,
+            "reference_cycle_min": reference,
+        })
+        if line.material_id is not None:
+            entry = by_material.setdefault(line.material_id, {"material_id": line.material_id, "trips": 0, "nominal_t": 0.0})
+            entry["trips"] += trips
+            if entry["nominal_t"] is not None:
+                entry["nominal_t"] = entry["nominal_t"] + float(line_tonnes) if line_tonnes is not None else None
+
     unplanned = sorted(
         e.code for e in equipment.values()
         if e.dispatch_role == "haul" and e.is_active and e.id not in planned_trucks
@@ -279,12 +317,20 @@ def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan) -> dict:
     if unplanned:
         warnings.append({"code": "trucks_not_planned", "severity": "info", "equipment": ", ".join(unplanned)})
 
+    haul_active = sum(1 for e in equipment.values() if e.dispatch_role == "haul" and e.is_active)
     return {
         "warnings": warnings,
         "total_trips": total_trips,
         # None when a load factor is missing: never a partial sum.
         "total_nominal_t": float(total_tonnes) if total_tonnes is not None else None,
         "working_hours": round(working_hours, 2),
+        "lines": line_info,
+        "by_material": list(by_material.values()),
+        "trucks_planned": len(planned_trucks),
+        "trucks_active": haul_active,
+        "trucks_uncertain": uncertain_trucks,
+        "people_named": named_people,
+        "people_needed": len(planned_trucks) + len(lines),
     }
 
 

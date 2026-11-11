@@ -4,3 +4,7 @@ import { lazy } from "react";
 
 export const DispatchHome = lazy(() => import("./DispatchHome"));
 export const DispatchSetup = lazy(() => import("./DispatchSetup"));
+export const DispatchPlan = lazy(() => import("./DispatchPlan"));
+export const DispatchTrips = lazy(() => import("./DispatchTrips"));
+export const DispatchDelays = lazy(() => import("./DispatchDelays"));
+export const DispatchImport = lazy(() => import("./DispatchImport"));

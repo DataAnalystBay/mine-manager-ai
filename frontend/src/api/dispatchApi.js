@@ -102,3 +102,78 @@ export const updateAlertRule = (key, body) => data(client.patch(`/dispatch/alert
 export const listDispatchEquipment = () => data(client.get("/dispatch/equipment"));
 export const createEquipment = (body) => data(client.post("/equipment", body));
 export const updateEquipment = (id, body) => data(client.patch(`/equipment/${id}`, body));
+
+/* Shifts, plans and assignments (board 03) -------------------- */
+
+export const getCurrentShift = () => data(client.get("/dispatch/shifts/current"));
+export const getNearbyShifts = (params = {}) => data(client.get("/dispatch/shifts/nearby", { params }));
+export const getShift = (id) => data(client.get(`/dispatch/shifts/${id}`));
+export const listPeople = (role = "load checker") => data(client.get("/dispatch/people", { params: { role } }));
+
+export const getShiftPlan = (shiftId) => data(client.get(`/dispatch/shifts/${shiftId}/plan`));
+export const createPlan = (shiftId, body = {}) => data(client.post(`/dispatch/shifts/${shiftId}/plan`, body));
+export const savePlan = (planId, body) => data(client.put(`/dispatch/plans/${planId}`, body));
+export const checkPlan = (planId) => data(client.post(`/dispatch/plans/${planId}/check`));
+export const publishPlan = (planId) => data(client.post(`/dispatch/plans/${planId}/publish`));
+export const reopenPlan = (planId) => data(client.post(`/dispatch/plans/${planId}/reopen`));
+
+export const listAssignments = (shiftId) => data(client.get(`/dispatch/shifts/${shiftId}/assignments`));
+
+/* Trips (board 04) ------------------------------------------- */
+
+export const listTrips = (params) => data(client.get("/dispatch/trips", { params }));
+export const createTrip = (body) => data(client.post("/dispatch/trips", body));
+export const dumpTrip = (id, body) => data(client.post(`/dispatch/trips/${id}/dump`, body));
+export const correctTrip = (id, body) => data(client.post(`/dispatch/trips/${id}/correct`, body));
+export const markTripReviewed = (id, note) => data(client.post(`/dispatch/trips/${id}/mark-reviewed`, { note: note || null }));
+export const getTripHistory = (id) => data(client.get(`/dispatch/trips/${id}/history`));
+
+/* Delays (board 05) ------------------------------------------ */
+
+export const listDelays = (params) => data(client.get("/dispatch/delays", { params }));
+export const createDelay = (body) => data(client.post("/dispatch/delays", body));
+export const endDelay = (id, endedAt) => data(client.post(`/dispatch/delays/${id}/end`, { ended_at: endedAt || null }));
+export const correctDelay = (id, body) => data(client.post(`/dispatch/delays/${id}/correct`, body));
+export const getDelayHistory = (id) => data(client.get(`/dispatch/delays/${id}/history`));
+export const notifyMaintenance = (id) => data(client.post(`/dispatch/delays/${id}/notify-maintenance`));
+export const ackMaintenance = (id, body) => data(client.post(`/dispatch/delays/${id}/maintenance-ack`, body));
+export const getTimeModel = (shiftId) => data(client.get(`/dispatch/shifts/${shiftId}/time-model`));
+
+/* Excel import (plan, trips, delays) ------------------------- */
+
+export const listImports = () => data(client.get("/dispatch/imports"));
+export const getImport = (id) => data(client.get(`/dispatch/imports/${id}`));
+export const uploadImport = ({ dataset, file, shiftId, dateFormat, dateBasis }) => {
+  const form = new FormData();
+  form.append("dataset", dataset);
+  form.append("file", file);
+  if (shiftId) form.append("shift_id", String(shiftId));
+  if (dateFormat) form.append("date_format", dateFormat);
+  if (dateBasis) form.append("date_basis", dateBasis);
+  return data(client.post("/dispatch/imports", form, { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 }));
+};
+export const setImportMapping = (id, mapping, options) =>
+  data(client.put(`/dispatch/imports/${id}/mapping`, { mapping, options }));
+export const saveImportAliases = (id, matches) => data(client.post(`/dispatch/imports/${id}/aliases`, { matches }));
+export const commitImport = (id) => data(client.post(`/dispatch/imports/${id}/commit`, null, { timeout: 120000 }));
+export const undoImport = (id) => data(client.post(`/dispatch/imports/${id}/undo`, null, { timeout: 120000 }));
+
+/* Files ------------------------------------------------------ */
+
+// Download a file the API builds (Excel), with the sign-in header.
+export async function downloadFile(path, params, filename) {
+  const response = await client.get(path, { params, responseType: "blob", timeout: 120000 });
+  const url = URL.createObjectURL(response.data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const downloadTripsExcel = (params, filename) => downloadFile("/dispatch/trips/export.xlsx", params, filename);
+export const downloadDelaysExcel = (params, filename) => downloadFile("/dispatch/delays/export.xlsx", params, filename);
+export const downloadImportTemplate = (dataset) =>
+  downloadFile(`/dispatch/imports/template/${dataset}`, {}, `dispatch_${dataset}_template.xlsx`);

@@ -270,6 +270,19 @@ def allocate_delay_minutes(
     return result
 
 
+def clipped_minutes(
+    start: datetime,
+    end: Optional[datetime],
+    window_start: datetime,
+    window_end: datetime,
+) -> float:
+    """Minutes of one delay inside a window; a running delay runs to the window's end."""
+
+    start = max(start, window_start)
+    end = min(end or window_end, window_end)
+    return max((end - start).total_seconds() / 60.0, 0.0)
+
+
 # ------------------------------------------------------------
 # Computed delays: waiting for trucks, queue (decision T8)
 # ------------------------------------------------------------

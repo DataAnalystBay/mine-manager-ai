@@ -505,7 +505,8 @@ The routers live in a package, `backend/app/routers/dispatch/`, which exports `r
 | Reports | `GET /shifts/{id}/report` (live calculation or approved snapshot) · `POST /shifts/{id}/report/approve` · `POST /shifts/{id}/report/return` (reason) · `GET /shifts/{id}/report.pdf` · `GET /shifts/{id}/report.xlsx` · `POST /shifts/{id}/report/email` · `POST /shifts/{id}/handover-notes` | approver / reader | D4 |
 | Alerts | `GET /alerts?shift_id=&status=` · `POST /alerts/{id}/ack` | dispatcher | D4 |
 | Analytics | `GET /overview?shift_id=` · `GET /productivity?from=&to=&group=truck|loader|route` · `GET /shifts/{id}/events?after=` (event feed) | reader | D5 |
-| Imports | `POST /imports` (upload; dataset plan, trips or delays) · `PUT /imports/{id}/mapping` · `POST /imports/{id}/check` · `POST /imports/{id}/commit` · `POST /imports/{id}/undo` · `GET /imports` · `GET /imports/template/{dataset}` · `POST /imports/aliases` | approver | D3 |
+| Imports (built) | `POST /imports` (multipart: dataset plan, trips or delays; `shift_id` for a plan; `date_format`; `date_basis` calendar or shift) · `GET /imports/{id}` · `PUT /imports/{id}/mapping` (mapping + options; re-checks) · `POST /imports/{id}/check` · `POST /imports/{id}/aliases` (remember name matches; re-checks) · `POST /imports/{id}/commit` · `POST /imports/{id}/undo` · `GET /imports` · `GET /imports/template/{dataset}` | approver | D3 |
+| D3 page helpers (built) | `GET /shifts/nearby?before=&after=` (the shift running now and the ones around it, created on first use, with `is_current`) · `GET /people?role=load checker` (active users for the checker picker) · `GET /trips?q=` (truck or excavator code, `#seq`, driver, note) with `nominal_t` and `trips_without_factor` totals · `GET /trips/export.xlsx` (same filters; the first nine columns are the import template's, so an export can be fixed in Excel and imported again) · `GET /delays?shift_id=` now adds each delay's `minutes` in the shift so far and `by_reason` · `GET /delays/export.xlsx?shift_id=` · `POST /plans/{id}/check` now adds per-line `nominal_t`, `match_factor` (≈, from the route's shortest cycle), `capacity_trips`, `by_material`, truck and people counts | reader | D3 |
 | Live board | `GET /shifts/{id}/live?after=` (lanes, truck stages, KPIs, plan so far, forecast, active alerts, events since the cursor). Polled every 15 s, no websockets in V1 | reader | D5 (read-only) / D6 |
 | Driver phone | `GET /driver/task` · `POST /driver/messages/{id}/ack` · `POST /sync` (events `loaded`, `dumped`, delays) | Haul Driver | D6 |
 | AI suggestions | `GET /suggestions?shift_id=` · `POST /suggestions/{id}/approve` (makes the assignment + message) · `POST /suggestions/{id}/reject` (reason) | dispatcher | D6 |
@@ -600,7 +601,7 @@ Every resolution writes a revision with the reason and who resolved it. The orig
 - The first Dispatch migration sits on top of it: `down_revision = "d5a7c9e1f3b4"`.
 - In practice, D0 starts only after Fuel Phase 4 is committed. D0 itself has no migration. The Dispatch feature branch is rebased onto that commit (or onto `main` after Phase 4 merges) before D1 creates DM1.
 
-**Rule 2: whichever module merges second re-points its first new migration.**
+**Rule 2: whichever module merges second re-points its first new migration.** For Fuel Phase 5 the order is decided (D3-1, section 11): Fuel Phase 5 merges first, and Dispatch's `e6b8d0f2a4c7` moves its `down_revision` onto Fuel Phase 5's head at merge time.
 - If Fuel adds another migration (a Phase 4 fix, Phase 5) before a Dispatch phase merges, the Dispatch branch rebases and changes its oldest unmerged migration's `down_revision` to Fuel's new head.
 - The same applies the other way round. Fuel's later migrations go on top of Dispatch's head once Dispatch has merged.
 - Use no `alembic merge` revisions; keep the history linear, as it is today.
@@ -625,7 +626,8 @@ Every resolution writes a revision with the reason and who resolved it. The orig
 | DM0 `e6b8d0f2a4c7_dispatch_equipment_fields` (built) | D0 | The 3 `equipment` columns and the `ck_equipment_dispatch_role` check, on top of Fuel Phase 4's `d5a7c9e1f3b4` |
 | DM1 `f7c9e1a3b5d8_dispatch_foundation` (built) | D1 | `dispatch_settings`, `dispatch_shift_patterns`, `dispatch_crews`, `dispatch_materials`, `dispatch_load_factors`, `dispatch_points`, `dispatch_routes`, `dispatch_delay_reasons`, `dispatch_alert_rules` |
 | DM2 `a8d0f2b4c6e9_dispatch_records` (built) | D2 | `dispatch_shifts`, `dispatch_shift_plans`, `dispatch_plan_loaders`, `dispatch_plan_trucks`, `dispatch_plan_items`, `dispatch_assignments`, `dispatch_trips`, `dispatch_trip_events`, `dispatch_trip_revisions`, `dispatch_delays`, `dispatch_delay_revisions`, `dispatch_devices`, `dispatch_sync_ops`, `dispatch_sync_conflicts` |
-| DM3 `dispatch_reports_alerts` | D3–D4 | `dispatch_import_batches`, `dispatch_import_aliases` (D3), `dispatch_shift_closes`, `dispatch_handover_notes`, `dispatch_shift_reports`, `dispatch_alerts` (D4; the two close and handover tables moved here from DM2, since their API is D4). If D3 and D4 merge separately, split into DM3a / DM3b |
+| DM3a `b3d5f7a9c1e4_dispatch_imports` (built) | D3 | `dispatch_import_batches` (with a `records` JSON column: the trip ids, delay ids, or the plan and the draft lines it replaced, for undo), `dispatch_import_aliases`. On `a8d0f2b4c6e9`. No change to D2 tables |
+| DM3b `dispatch_reports_alerts` | D4 | `dispatch_shift_closes`, `dispatch_handover_notes`, `dispatch_shift_reports`, `dispatch_alerts` (the two close and handover tables moved here from DM2, since their API is D4). On DM3a |
 | DM4 `dispatch_live` | D6 | `dispatch_messages`, `dispatch_suggestions` |
 | DM5+ | D7 | GPS positions, geofences, weigh tickets |
 
@@ -641,18 +643,28 @@ Every resolution writes a revision with the reason and who resolved it. The orig
 | `/app/dispatch/live` | `DispatchLive` | 02 | D5 read-only lanes / D6 interactions | Interactions provisional |
 | `/app/dispatch/pit` | `DispatchPit` | 09 | D6 | Provisional |
 | `/app/dispatch/map` | `DispatchMap`, hidden until GPS is connected | 10 | D7 | Provisional |
-| `/app/dispatch/plan` (`?shift=`) | `DispatchPlan` | 03 | D3 | Stable |
-| `/app/dispatch/trips` | `DispatchTrips` | 04 | D3 | Stable |
-| `/app/dispatch/delays` | `DispatchDelays` | 05 | D3 | Stable |
+| `/app/dispatch/plan` (`?shift=`) | `DispatchPlan` (built) | 03 | D3 | Stable |
+| `/app/dispatch/trips` (`?shift=&tab=&loader=&material=&source=&q=&page=`) | `DispatchTrips` (built) | 04 | D3 | Stable |
+| `/app/dispatch/delays` (`?shift=&tab=`) | `DispatchDelays` (built) | 05 | D3 | Stable |
 | `/app/dispatch/productivity` | `DispatchProductivity` | 06 | D5 | Not classified |
 | `/app/dispatch/report` (`?shift=`) | `DispatchReport` | 07 | D4 | Stable |
 | `/app/dispatch/setup` (`?tab=`) | `DispatchSetup` with tabs equipment, points, materials, shifts, reasons, alerts, sources | 08 | D1 | Stable |
-| `/app/dispatch/import` | `DispatchImport`, the same 4 steps as Fuel 07 | (no board; Excel buttons on 03, 04, 08) | D3 | Follows Fuel 07 |
+| `/app/dispatch/import` (`?dataset=&shift=`) | `DispatchImport` (built), the same 4 steps as Fuel 07 | (no board; Excel buttons on 03, 04, 05; Setup's own Excel import is not built) | D3 | Follows Fuel 07 |
 | `/app/dispatch/phone` → `load` | `PhoneLoad` | M1 | D6 | Provisional |
 | `/app/dispatch/phone/delay` | `PhoneDelay` | M2 | D6 | Provisional |
 | `/app/dispatch/phone/shift` | `PhoneShiftSummary` | M3 | D6 | Provisional |
 | `/app/dispatch/phone/queue` | `PhoneQueue` (send queue, conflict choices) | M5 | D6 | Provisional |
 | `/app/dispatch/driver` | `DriverTask` | M4 | D6 (optional) | Provisional |
+
+### 7.1 Excel columns to ask the mine about (open question D6)
+
+Built from the canvas boards until the mine sends its real sheet. Every name below lives in `backend/app/services/dispatch/import_columns.py`; the import also accepts the English names, and a column the page does not recognise can be matched by hand. **Ask the mine for one real shift plan sheet, one day of the trip log and one day of delays before the test**, and change only that file.
+
+| Dataset | Columns (bold = required) | Rules |
+| --- | --- | --- |
+| Shift plan (03), one row per truck | **Экскаватор**, Машинист, Бүртгэгч, Блок, Материал, Буулгах цэг, Рейс, Ачилт/цаг, **Машин**, Жолооч, Эргэлзээтэй, Тэмдэглэл | A blank excavator cell continues the excavator above (merged cells). A truck cell may list several trucks ("MT86-01, MT86-02") with their drivers in the same order. "Эргэлзээтэй" = тийм / yes / 1 / x; the note on that row becomes the truck's reason. The route is picked when Setup has exactly one route from the block to the dump point. The file fills the chosen shift's draft (a published plan gets a new draft version); planned delays on the draft are kept; nothing is published |
+| Trips (04), one row per load | Огноо, **Ачилт**, Буулгалт, **Машин**, Жолооч, **Экскаватор**, Материал, Буулгах цэг, Тэмдэглэл | The load cell may hold a full date and time instead of a separate date. "Shift date" mode puts night-shift times after midnight on the next day. A material left blank comes from the plan line. Tonnes in the file are never read: nominal tonnes come from the load factor (blank, never 0, when none is set). A row within 1 minute of a recorded trip of the same truck is skipped as a duplicate. Each trip goes through the radio-entry checks (review flags) |
+| Delays (05), one row per machine | Огноо, **Эхэлсэн**, Дууссан, **Техник**, **Шалтгаан**, Тэмдэглэл | Reason by code or name; the computed reasons (queue, waiting for truck) cannot be imported. An end before the start rolls past midnight only for spans up to 12 hours. A row within 1 minute of the same machine and reason is skipped |
 
 **New frontend files:**
 - **Pages:** `src/pages/dispatch/` for the pages above, plus:
@@ -708,7 +720,7 @@ The backend and data model come first. The provisional screens come last, becaus
 | **D1 Data model and setup API** (built 2026-11-11) | DM1 `f7c9e1a3b5d8`; `models/dispatch.py` (master data); `services/dispatch/` (setup, idempotent defaults, pure measurement rules); setup API under `/api/dispatch` (`routers/dispatch/`); the enable script creates the defaults when Dispatch is switched on | D0 | Every setup rule tested through the API; migration matches the models |
 | **D1b Setup page and shell** (built 2026-11-11) | **08 Setup** page with all tabs and the data sources card; Dispatch shell (nav groups, Fluent CSS, light/dark theme); `seed_dispatch_demo.py` with the fluorspar sample | D1 | Admin can set up the sample mine end to end in both themes and both languages |
 | **D2 Records backend** (built 2026-11-11; `GET /trips/export.xlsx` moved to D3 with its page; `shift.close` sync op answers "not available" until D4) | DM2; shifts, plan versions (draft, check, publish, reopen, copy), assignments with history and the impact preview calculation; trips (create, dump, correct, void, mark reviewed, history; nominal tonnes from dated factors; checks); delays (start, end, correct, maintenance notice, time model; computed queue and waiting); `/phone/context`, `/sync` with idempotency, clock fix and conflicts | D1 | API tests for every rule in section 10 pass; a scripted offline replay creates no duplicates |
-| **D3 Stable desktop pages** | **03 Shift plan**, **04 Trip log**, **05 Delays**; dispatcher radio entry (add trip, start or end delay) from 04 and 05; Excel import (plan, trips, delays) with templates from the mine's sheet (D6); DM3 import tables | D2 | A supervisor can plan, publish, and a dispatcher can run a whole shift from radio calls, with review and corrections |
+| **D3 Stable desktop pages** (built 2026-11-11; templates from the canvas 03/04/05 columns until the mine's sheet arrives, decision D3-2; `GET /trips/export.xlsx` and a delays export built here) | **03 Shift plan**, **04 Trip log**, **05 Delays**; dispatcher radio entry (add trip, start or end delay) from 04 and 05; Excel import (plan, trips, delays) with templates from the mine's sheet (D6); DM3a import tables | D2 | A supervisor can plan, publish, and a dispatcher can run a whole shift from radio calls, with review and corrections |
 | **D4 Report, alerts, email** | **07 Shift report** with approval, return, PDF, Excel and the frozen snapshot; checker shift close (API); handover notes; alert rules engine (evaluated on writes, by the live endpoint, and by `scripts/dispatch_notifications.py` every minute) with ack and the 15-min repeat limit; the alert list on 05/07; morning email through `graph_mail_service.py`; DM3 report and alert tables | D3; Fuel Phase 4 merged (mail service) | A shift closes, is approved, and the 08:15 email arrives; each MVP rule raises and clears |
 | **D5 Derived analytics** | **01 Overview**, **06 Productivity** (read-only); optional read-only lanes on 02 with the move done from the side panel (T7) | D4 | Numbers match the section 4 rules on the sample data |
 | — | **Mine usability test** (UX test plan) + answers to D1–D9 | D1–D5 deployed to a test site | No critical or major issue open; canvas updated and signed off |
@@ -897,6 +909,14 @@ For every page:
 | T14 | **Cycles that span a recorded delay** | Excluded from averages and shown with the delay |
 | T15 | **Frontend test runner** | Add `vitest` for the offline outbox only (D2 or D6) |
 
+**D3 decisions, accepted on 2026-11-11** ("Yes, continue D3"):
+
+| # | Decision | Accepted decision (2026-11-11) |
+| --- | --- | --- |
+| D3-1 | **Migration merge order with Fuel Phase 5.** Fuel Phase 5 (`e6b8d0f2a4c5_fuel_phase5.py`, uncommitted in the main checkout) and Dispatch D0 (`e6b8d0f2a4c7`) both sit on `d5a7c9e1f3b4`; merging both makes two heads | **Fuel Phase 5 merges first.** At merge time Dispatch's `e6b8d0f2a4c7` changes its `down_revision` from `d5a7c9e1f3b4` to Fuel Phase 5's head (section 6, rule 2). Nothing is re-pointed before Fuel Phase 5 is committed. `backend/test_alembic_heads.py` stays the guard. Note that the two ids differ only in their last digit |
+| D3-2 | **Plan import template** | Built now from the canvas 03 columns. All column names live in one file, `backend/app/services/dispatch/import_columns.py`, so the mine's real sheet is a small change there. The expected columns are listed in section 7.1, to ask the mine for a sample before the test |
+| D3-3 | **T4 import helpers** | Imported from `app.services.fuel.import_service` for now, with no edits to Fuel files. The move to a shared module is its own change after Fuel Phase 5 lands |
+
 ---
 
 ## 12. Risks
@@ -910,7 +930,8 @@ For every page:
 | Offline storage is cleared by the phone or browser | Loads lost | `storage.persist()`, service worker, the radio count prompt after 15 min, and the "checker phone silent" alert |
 | Short sessions while offline (T9) | Checker locked out mid-shift | Decide T9 before D6; the outbox survives signing in again |
 | Core always on (T1) | A Dispatch-only sale shows Core | Decide T1 in D0 |
-| Import helpers living in a Fuel module (T4) | Fuel changes break Dispatch imports | The extraction PR after Phase 4; until then, import only the pure helpers |
+| Import helpers living in a Fuel module (T4) | Fuel changes break Dispatch imports | The extraction PR after Fuel Phase 5 (decision D3-3). Until then `services/dispatch/import_service.py` imports `read_table`, `parse_*`, `Resolver`, and the private `_norm_header`, `_canonical` and `_norm_value` from `app.services.fuel.import_service`. A rename there breaks Dispatch at import time, and `test_dispatch_imports.py` catches it |
+| Fuel Phase 5 and Dispatch both on `d5a7c9e1f3b4` | Two heads after both merge | Decision D3-1: Fuel Phase 5 merges first and Dispatch's `e6b8d0f2a4c7` is re-pointed at merge time; the head test fails until it is |
 | Pricing documents conflict (₮ monthly vs USD annual) | Wrong commercial terms | Confirm which is current before the pilot contract |
 | Live board polling every 15 s with several screens | Load on the server | Event cursor (`after=`), small payloads; websockets only if needed |
 | The V1.0 bootstrap script fails on an empty database: `schema/v1_0_c4e91a7b2d30.sql` already contains the columns of `e28c4d70a9bf`, so the upgrade after the stamp stops there (found 2026-11-11, predates Dispatch) | A fresh install cannot reach head without a manual `alembic stamp e28c4d70a9bf` | Separate fix, outside Dispatch: stamp the artifact at the revision it really matches |

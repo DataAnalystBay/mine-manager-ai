@@ -22,3 +22,7 @@ export const canApproveDispatch = (role) =>
   ["superintendent", "mine manager", "general manager", "administrator"].includes(
     normalize(role)
   );
+
+// Dispatcher and above add radio trips and delays, correct them and
+// move trucks (the API checks the same roles).
+export const canDispatch = (role) => isDispatcher(role) || canApproveDispatch(role);

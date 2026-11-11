@@ -445,7 +445,13 @@ def list_delays(
     equipment_id: Optional[int] = None,
     open_only: bool = False,
     include_void: bool = False,
+    now: Optional[datetime] = None,
 ) -> dict:
+    """
+    Recorded delays, and for one shift also the computed ones, each
+    delay's minutes inside the shift so far, and minutes per reason.
+    """
+
     query = db.query(DispatchDelay).filter_by(**scope(tenant))
     if shift_id is not None:
         query = query.filter(DispatchDelay.shift_id == shift_id)
@@ -462,8 +468,27 @@ def list_delays(
     items = [serialize(r, names, reasons) for r in rows]
 
     computed_rows = []
+    by_reason: list[dict] = []
     if shift_id is not None:
         shift = shift_service.get_shift(db, tenant, shift_id)
+        window_start = as_utc(shift.starts_at)
+        window_end = min(as_utc(now), as_utc(shift.ends_at)) if now is not None else as_utc(shift.ends_at)
+        totals: dict[str, dict] = {}
+        for row, item in zip(rows, items):
+            minutes = rules.clipped_minutes(
+                as_utc(row.started_at), as_utc(row.ended_at) if row.ended_at else None, window_start, window_end
+            )
+            item["minutes"] = round(minutes, 1)
+            if row.status == "void":
+                continue
+            reason = reasons.get(row.reason_id)
+            key = reason.code if reason else str(row.reason_id)
+            entry = totals.setdefault(key, {
+                "reason_code": key, "reason": reason.name if reason else None,
+                "category": row.category, "minutes": 0.0, "computed": False,
+            })
+            entry["minutes"] += minutes
+
         computed = computed_delays(db, tenant, shift)
         by_code = {r.code: r for r in reasons.values()}
         for loader_id, minutes in computed["waiting"].items():
@@ -482,4 +507,14 @@ def list_delays(
                     "category": "operating", "equipment_id": truck_id, "equipment": names.get(truck_id),
                     "minutes": round(minutes, 1), "estimated": True,
                 })
-    return {"items": items, "computed": computed_rows}
+        for row in computed_rows:
+            entry = totals.setdefault(row["reason_code"], {
+                "reason_code": row["reason_code"], "reason": row["reason"],
+                "category": "operating", "minutes": 0.0, "computed": True,
+            })
+            entry["minutes"] += row["minutes"]
+        by_reason = sorted(
+            ({**entry, "minutes": round(entry["minutes"], 1)} for entry in totals.values() if entry["minutes"] > 0),
+            key=lambda entry: -entry["minutes"],
+        )
+    return {"items": items, "computed": computed_rows, "by_reason": by_reason}

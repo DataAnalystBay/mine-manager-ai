@@ -139,6 +139,33 @@ def refresh_status(row: DispatchShift, now: datetime) -> DispatchShift:
     return row
 
 
+def nearby(db: Session, tenant: dict, now: datetime, before: int = 2, after: int = 2) -> list[DispatchShift]:
+    """
+    The shift running now with the ones just before and after it, for
+    the shift pickers on 03, 04 and 05 (a supervisor plans the next one).
+    Created on first use, like the current shift.
+    """
+
+    now = as_utc(now)
+    zone = zone_for(db, tenant)
+    today = local_date(now, zone)
+    patterns = _active_patterns(db, tenant)
+    windows = []
+    for offset in range(-3, 4):
+        day = today + timedelta(days=offset)
+        for pattern in patterns:
+            start, end = rules.shift_window(day, pattern.start_time, pattern.end_time, zone)
+            windows.append((start, end, pattern.id, day))
+    if not windows:
+        raise error("no_shift", "No shift pattern covers this time. Check the shifts in Setup.")
+    windows.sort(key=lambda w: (w[0], w[2]))
+    current = next((i for i, w in enumerate(windows) if w[0] <= now < w[1]), None)
+    if current is None:  # between shifts: the next one to start
+        current = next((i for i, w in enumerate(windows) if w[0] > now), len(windows) - 1)
+    picked = windows[max(current - before, 0): current + after + 1]
+    return [ensure_shift(db, tenant, pattern_id, day) for _start, _end, pattern_id, day in picked]
+
+
 def list_shifts(db: Session, tenant: dict, on_date: Optional[date] = None, limit: int = 60) -> list[DispatchShift]:
     query = db.query(DispatchShift).filter_by(**scope(tenant))
     if on_date is not None:
@@ -154,6 +181,7 @@ def serialize(db: Session, tenant: dict, row: DispatchShift) -> dict:
         "pattern_id": row.pattern_id,
         "pattern_code": pattern.code if pattern else None,
         "pattern_name": pattern.name if pattern else None,
+        "pattern_name_en": pattern.name_en if pattern else None,
         "crew_id": row.crew_id,
         "crew_name": crew.name if crew else None,
         "shift_date": row.shift_date.isoformat(),

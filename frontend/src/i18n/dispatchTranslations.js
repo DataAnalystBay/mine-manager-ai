@@ -6,6 +6,8 @@
  * Placeholders use {name}.
  */
 
+import { dispatchTranslationsD3 } from "./dispatchTranslationsD3";
+
 const EN = {
   module: {
     dispatch: "Mine Dispatch",
@@ -778,4 +780,19 @@ const MN = {
   },
 };
 
-export const dispatchTranslations = { EN, MN };
+/* Later phases keep their strings in their own files, merged here. */
+function merge(base, extra) {
+  const out = { ...base };
+  for (const [key, value] of Object.entries(extra)) {
+    out[key] =
+      value && typeof value === "object" && !Array.isArray(value) && base[key] && typeof base[key] === "object"
+        ? merge(base[key], value)
+        : value;
+  }
+  return out;
+}
+
+export const dispatchTranslations = {
+  EN: merge(EN, dispatchTranslationsD3.EN),
+  MN: merge(MN, dispatchTranslationsD3.MN),
+};

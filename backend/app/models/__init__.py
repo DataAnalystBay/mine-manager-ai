@@ -57,6 +57,7 @@ from app.models.dispatch_records import (
     DispatchTripEvent,
     DispatchTripRevision,
 )
+from app.models.dispatch_imports import DispatchImportAlias, DispatchImportBatch
 
 
 __all__ = [
@@ -97,6 +98,8 @@ __all__ += [
     "DispatchDelayReason",
     "DispatchDelayRevision",
     "DispatchDevice",
+    "DispatchImportAlias",
+    "DispatchImportBatch",
     "DispatchLoadFactor",
     "DispatchMaterial",
     "DispatchPlanItem",
