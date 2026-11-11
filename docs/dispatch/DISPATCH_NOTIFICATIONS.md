@@ -6,7 +6,7 @@ For every mine with Dispatch switched on, each run:
 
 1. **Checks the alert rules** against the records of the shift running now. A condition that starts raises an alert; one that ends clears it. The rules and their thresholds are in **Dispatch Setup → Alert rules**.
 2. **Sends the morning email** once it is due: on or after the time in **Dispatch Setup → Shifts → Settings** (default 08:15), once per local day, when it is switched on there. It covers every shift that ended in the 24 hours before that time; a shift whose report is not approved yet is marked "not approved, provisional figures".
-3. **Emails new alerts** whose rule has the email channel, to the rule's roles.
+3. **Emails new alerts** whose rule has the email channel, to the rule's roles and its extra addresses (D5).
 
 The rules are also checked after every write in the app (a trip, a delay, a truck move, a phone sync, an import) and whenever the alert list on 05 Delays or 07 Shift report is read. So the list on the pages is current even between scheduler runs; the scheduler is what sends email.
 
@@ -16,7 +16,9 @@ The same Microsoft 365 settings as Fuel and the website contact form (`MS_GRAPH_
 
 Without these settings nothing is sent. The attempt is written to the Dispatch send log as **skipped**. A skipped morning email is logged once a day, not once a minute.
 
-Recipients are active users of the mine's company, with an email address, whose role is chosen in Setup: the morning email's roles, or the alert rule's roles. Roles with no app users (maintenance lead, safety officer) receive nothing until such users exist.
+Recipients are active users of the mine's company, with an email address, whose role is chosen in Setup: the morning email's roles, or the alert rule's roles. Roles with no app users (maintenance lead, safety officer) receive nothing until such users exist. An alert rule can also list up to 10 **extra email addresses** (Setup → Alert rules, since D5) for people without an account, such as a contractor's supervisor; they are added to the rule's recipients when its Email channel is on.
+
+For the whole pilot set-up (mail, scheduler, users, Setup data, shadow shift) see `DISPATCH_PILOT_CHECKLIST.md`.
 
 ## 2. Run it every minute
 

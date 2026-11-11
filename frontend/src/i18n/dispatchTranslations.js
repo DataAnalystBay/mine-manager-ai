@@ -8,6 +8,7 @@
 
 import { dispatchTranslationsD3 } from "./dispatchTranslationsD3";
 import { dispatchTranslationsD4 } from "./dispatchTranslationsD4";
+import { dispatchTranslationsD5 } from "./dispatchTranslationsD5";
 
 const EN = {
   module: {
@@ -793,7 +794,9 @@ function merge(base, extra) {
   return out;
 }
 
+const PHASES = [dispatchTranslationsD3, dispatchTranslationsD4, dispatchTranslationsD5];
+
 export const dispatchTranslations = {
-  EN: merge(merge(EN, dispatchTranslationsD3.EN), dispatchTranslationsD4.EN),
-  MN: merge(merge(MN, dispatchTranslationsD3.MN), dispatchTranslationsD4.MN),
+  EN: PHASES.reduce((all, phase) => merge(all, phase.EN), EN),
+  MN: PHASES.reduce((all, phase) => merge(all, phase.MN), MN),
 };

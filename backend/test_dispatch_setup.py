@@ -133,7 +133,10 @@ def load_migration(filename: str):
 # ------------------------------------------------------------------
 
 # Columns later migrations add to DM1 tables (checked in their own tests).
-LATER_COLUMNS = {"dispatch_settings": {"report_approver_roles"}}  # DM3b c5e7a9b1d3f6
+LATER_COLUMNS = {
+    "dispatch_settings": {"report_approver_roles"},  # DM3b c5e7a9b1d3f6
+    "dispatch_alert_rules": {"recipient_emails"},  # DM3c d7f9b1c3e5a8
+}
 
 class MigrationTests(unittest.TestCase):
     def test_dm1_creates_the_model_tables_and_downgrade_removes_them(self):

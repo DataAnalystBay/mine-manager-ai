@@ -44,6 +44,11 @@ const TABS = ["all", "open", "review", "corrected", "void"];
 const SOURCES = ["checker_phone", "dispatcher_radio", "excel", "driver_phone"];
 const PAGE_SIZE = 50;
 
+// D5-1: a trip with no dump time closes when the same truck loads again.
+// It can still get a dump time.
+const byNextLoad = (trip) => trip.closed_by === "next_load" && !trip.dumped_at;
+const canDump = (trip) => trip.status !== "void" && (trip.lifecycle === "open" || byNextLoad(trip));
+
 function tripState(trip) {
   if (trip.status === "void") return { key: "void", tone: "bad" };
   if (trip.status === "needs_review") return { key: "review", tone: "warn" };
@@ -345,7 +350,7 @@ function TripDetail({ trip, zone, names, canEdit, onAction, reloadKey }) {
       ? null
       : trip.status === "needs_review"
         ? { key: "review", label: d("trips.markReviewed") }
-        : trip.lifecycle === "open"
+        : canDump(trip)
           ? { key: "dump", label: d("trips.confirmDump") }
           : null;
 
@@ -603,7 +608,7 @@ function DispatchTrips() {
             <CmdButton icon={EditOutlinedIcon} disabled={!selected || selected.status === "void"} onClick={() => act("edit")}>
               {d("common.edit")}
             </CmdButton>
-            <CmdButton icon={TaskAltIcon} disabled={!selected || selected.lifecycle !== "open" || selected.status === "void"} onClick={() => act("dump")}>
+            <CmdButton icon={TaskAltIcon} disabled={!selected || !canDump(selected)} onClick={() => act("dump")}>
               {d("trips.confirmDump")}
             </CmdButton>
             <CmdButton icon={BlockIcon} disabled={!selected || selected.status === "void"} onClick={() => act("void")}>
@@ -697,7 +702,7 @@ function DispatchTrips() {
                             </button>
                           </td>
                           <td>{hm(trip.loaded_at, zone)}</td>
-                          <td>{trip.dumped_at ? hm(trip.dumped_at, zone) : trip.lifecycle === "closed" ? d("trips.confirmed") : d("common.none")}</td>
+                          <td>{trip.dumped_at ? hm(trip.dumped_at, zone) : byNextLoad(trip) ? d("trips.closedByNextLoad") : trip.lifecycle === "closed" ? d("trips.confirmed") : d("common.none")}</td>
                           <td>
                             <strong>{trip.truck}</strong>
                             {trip.driver_name ? <div className="dp-muted">{trip.driver_name}</div> : null}

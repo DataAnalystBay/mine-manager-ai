@@ -1166,3 +1166,343 @@ main:has(.dispatch-root[data-theme="dark"]) {
     margin-bottom: 6px;
   }
 }
+
+/* ---------- D5: 01 Overview, 02 Live board, 06 Productivity ---------- */
+
+.dispatch-root {
+  --band: #0f2847;
+  --band-fg: #ffffff;
+  --band-muted: #c7d6ee;
+  --band-link: #bfdbfe;
+  --stage-ok: #16a34a;
+  --stage-info: #2563eb;
+  --stage-warn: #ea580c;
+  --stage-bad: #dc2626;
+  --stage-none: #94a3b8;
+}
+
+.dispatch-root[data-theme="dark"] {
+  --band: #0b1d36;
+  --band-muted: #a9bddb;
+  --band-link: #a5c8ff;
+  --stage-ok: #4ade80;
+  --stage-info: #60a5fa;
+  --stage-warn: #fb923c;
+  --stage-bad: #f87171;
+  --stage-none: #7c8796;
+}
+
+/* Overview header band */
+
+.dp-band {
+  background: var(--band);
+  color: var(--band-fg);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dp-band__figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 32px;
+  align-items: flex-end;
+}
+
+.dp-band__fig {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dp-band__fig span,
+.dp-band__fig small,
+.dp-band__state small {
+  color: var(--band-muted);
+  font-size: 12px;
+}
+
+.dp-band__fig strong {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-band__state {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.dp-band__issue {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.dp-band a {
+  color: var(--band-link);
+  font-weight: 600;
+}
+
+.dp-kpi__source {
+  font-size: 11px;
+  color: var(--fg3);
+  margin-top: 2px;
+}
+
+.dp-card__subhead {
+  margin: 4px 14px 0;
+}
+
+/* Plan attainment bars (status colour + the % as text) */
+
+.dp-bars__bar--ok { background: var(--stage-ok); }
+.dp-bars__bar--watch { background: var(--stage-warn); }
+.dp-bars__bar--behind { background: var(--stage-bad); }
+
+.dp-bars__track--marked {
+  position: relative;
+}
+
+/* 100 % of plan on a 0–120 % scale */
+.dp-bars__track--marked::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: calc(100% / 1.2);
+  width: 2px;
+  background: var(--fg2);
+  opacity: 0.6;
+}
+
+.dp-bars--attain .dp-bars__track {
+  overflow: visible;
+}
+
+/* Period switch on 06 */
+
+.dp-segmented {
+  display: inline-flex;
+  border: 1px solid var(--line3);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.dp-segmented__item {
+  font: inherit;
+  border: 0;
+  background: var(--card);
+  color: var(--fg);
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.dp-segmented__item + .dp-segmented__item {
+  border-left: 1px solid var(--line3);
+}
+
+.dp-segmented__item[aria-checked="true"] {
+  background: var(--selbg);
+  color: var(--link);
+  font-weight: 600;
+}
+
+.dp-segmented__item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.dp-group-row th {
+  background: var(--subtle);
+  font-weight: 600;
+  text-align: left;
+}
+
+/* Live board */
+
+.dp-live-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.dp-live-clock {
+  font-weight: 600;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dp-lane {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.dp-lane__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line2);
+}
+
+.dp-lane__head .dp-h2 {
+  margin: 0;
+}
+
+.dp-lane__spacer {
+  flex: 1;
+}
+
+.dp-lane__trucks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.dp-truck {
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--stage-none);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.dp-truck:hover {
+  background: var(--subtle);
+}
+
+.dp-truck:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.dp-truck[aria-pressed="true"] {
+  background: var(--selbg);
+  border-color: var(--accent);
+}
+
+.dp-truck--ok { border-left-color: var(--stage-ok); }
+.dp-truck--info { border-left-color: var(--stage-info); }
+.dp-truck--warn { border-left-color: var(--stage-warn); }
+.dp-truck--bad { border-left-color: var(--stage-bad); }
+
+.dp-truck__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dp-truck .dp-muted {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dp-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+
+.dp-stage--ok { color: var(--greenfg); }
+.dp-stage--info { color: var(--bluefg); }
+.dp-stage--warn { color: var(--orangefg); }
+.dp-stage--bad { color: var(--redfg); }
+
+.dp-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--subtle);
+}
+
+.dp-impact .dp-h3 {
+  margin: 0;
+}
+
+/* Event feed */
+
+.dp-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+.dp-feed li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line2);
+  font-size: 13px;
+}
+
+.dp-feed time {
+  color: var(--fg3);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-feed__meta {
+  display: block;
+  color: var(--fg3);
+  font-size: 12px;
+}
+
+.dp-feed__void > span {
+  text-decoration: line-through;
+  text-decoration-color: var(--fg3);
+}
+
+@media (max-width: 600px) {
+  .dp-band__fig strong {
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  .dp-band__state {
+    margin-left: 0;
+  }
+
+  .dp-lane__trucks {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+
+  .dp-lane__spacer {
+    display: none;
+  }
+}

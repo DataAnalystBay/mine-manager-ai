@@ -401,6 +401,9 @@ class DispatchAlertRule(_Tenant, _Timestamps, Base):
     severity = Column(String(20), nullable=False, default="warning")
 
     recipient_roles = Column(JSON, nullable=False, default=list)
+    # Extra addresses for people without an app role (maintenance lead,
+    # safety officer); emailed with the roles. Added by DM3c (D5-2).
+    recipient_emails = Column(JSON, nullable=True)
 
     # board | sound | email | sms
     channels = Column(JSON, nullable=False, default=list)

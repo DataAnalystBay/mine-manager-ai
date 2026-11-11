@@ -352,17 +352,21 @@ def _trucks_in_shift(db: Session, tenant: dict, shift: DispatchShift) -> set[int
     return trucks
 
 
-def time_model(db: Session, tenant: dict, shift: DispatchShift, now: datetime) -> dict:
+def truck_minutes(db: Session, tenant: dict, shift: DispatchShift, now: datetime) -> dict[int, dict]:
     """
-    Truck time model for a shift so far:
-    total = worked + operating + planned + technical (truck-minutes).
+    Each truck's minutes in a shift so far: total, worked, operating
+    (including the estimated queue), planned, technical and the queue on
+    its own. The time model and the productivity page both use this.
     """
 
     start = as_utc(shift.starts_at)
     end = min(as_utc(now), as_utc(shift.ends_at))
     trucks = _trucks_in_shift(db, tenant, shift)
     elapsed = max((end - start).total_seconds() / 60.0, 0.0)
-    total = elapsed * len(trucks)
+    out: dict[int, dict] = {}
+    if end <= start:
+        return {truck_id: {"total": 0.0, "worked": 0.0, "operating": 0.0, "planned": 0.0, "technical": 0.0, "queue": 0.0}
+                for truck_id in trucks}
 
     delays = (
         db.query(DispatchDelay)
@@ -379,28 +383,41 @@ def time_model(db: Session, tenant: dict, shift: DispatchShift, now: datetime) -
             .filter(DispatchPlanItem.kind.in_(("planned_delay", "blast")))
             .all()
         )
-
     computed = computed_delays(db, tenant, shift)
-    sums = {"technical": 0.0, "planned": 0.0, "operating": 0.0}
-    queue_total = 0.0
-    if end > start:
-        for truck_id in trucks:
-            spans = [
-                rules.DelaySpan(as_utc(d.started_at), as_utc(d.ended_at) if d.ended_at else None, d.category)
-                for d in delays if d.equipment_id == truck_id
-            ]
-            spans += [
-                rules.DelaySpan(as_utc(i.starts_at), as_utc(i.ends_at), "planned")
-                for i in items
-                if i.starts_at and i.ends_at and (i.scope == "all" or truck_id in (i.equipment_ids or []))
-            ]
-            minutes = rules.allocate_delay_minutes(spans, start, end)
-            room = elapsed - sum(minutes.values())
-            queue = min(computed["queue"].get(truck_id, 0.0), max(room, 0.0))
-            minutes["operating"] += queue
-            queue_total += queue
-            for key in sums:
-                sums[key] += minutes[key]
+    for truck_id in trucks:
+        spans = [
+            rules.DelaySpan(as_utc(d.started_at), as_utc(d.ended_at) if d.ended_at else None, d.category)
+            for d in delays if d.equipment_id == truck_id
+        ]
+        spans += [
+            rules.DelaySpan(as_utc(i.starts_at), as_utc(i.ends_at), "planned")
+            for i in items
+            if i.starts_at and i.ends_at and (i.scope == "all" or truck_id in (i.equipment_ids or []))
+        ]
+        minutes = rules.allocate_delay_minutes(spans, start, end)
+        room = elapsed - sum(minutes.values())
+        queue = min(computed["queue"].get(truck_id, 0.0), max(room, 0.0))
+        minutes["operating"] += queue
+        out[truck_id] = {
+            "total": elapsed,
+            "worked": max(elapsed - sum(minutes.values()), 0.0),
+            **minutes,
+            "queue": queue,
+        }
+    return out
+
+
+def time_model(db: Session, tenant: dict, shift: DispatchShift, now: datetime) -> dict:
+    """
+    Truck time model for a shift so far:
+    total = worked + operating + planned + technical (truck-minutes).
+    """
+
+    end = min(as_utc(now), as_utc(shift.ends_at))
+    trucks = truck_minutes(db, tenant, shift, now)
+    total = sum(row["total"] for row in trucks.values())
+    sums = {key: sum(row[key] for row in trucks.values()) for key in ("technical", "planned", "operating")}
+    queue_total = sum(row["queue"] for row in trucks.values())
 
     model = rules.time_model(total, sums["operating"], sums["planned"], sums["technical"]) if total > 0 else None
     return {

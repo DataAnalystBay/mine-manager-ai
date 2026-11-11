@@ -5,7 +5,19 @@ import { Check, Chip, DetailPanel, Field, MessageBar } from "../components/ui";
 import useDispatchText from "../useDispatchText";
 import { ALERT_CHANNELS, ALERT_PEOPLE, ALERT_SEVERITIES, SEVERITY_TONE, useLoad } from "./helpers";
 
-/* 08 Setup · Alert rules: thresholds, severity, people and channels. */
+/*
+ * 08 Setup · Alert rules: thresholds, severity, people and channels.
+ * Extra email addresses (D5-2) reach people without a user account,
+ * such as a contractor's supervisor; the server checks and lowercases
+ * them (at most 10).
+ */
+
+// One address per line, or separated by commas or spaces.
+const splitEmails = (text) =>
+  String(text || "")
+    .split(/[\s,;]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
 
 function RuleForm({ rule, onCancel, onSaved }) {
   const { d, errorText } = useDispatchText();
@@ -15,6 +27,7 @@ function RuleForm({ rule, onCancel, onSaved }) {
     recipient_roles: rule.recipient_roles,
     channels: rule.channels,
     is_active: rule.is_active,
+    emails: (rule.recipient_emails || []).join("\n"),
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -32,6 +45,7 @@ function RuleForm({ rule, onCancel, onSaved }) {
         recipient_roles: form.recipient_roles,
         channels: form.channels,
         is_active: form.is_active,
+        recipient_emails: splitEmails(form.emails),
       });
       onSaved();
     } catch (failure) {
@@ -81,6 +95,12 @@ function RuleForm({ rule, onCancel, onSaved }) {
           ))}
         </div>
       </fieldset>
+      <Field label={d("alerts.extraEmails")} hint={d("alerts.extraEmailsHint")}>
+        {(props) => (
+          <textarea {...props} className="dp-textarea" rows={3} value={form.emails} spellCheck={false}
+            autoComplete="off" onChange={(event) => set("emails")(event.target.value)} />
+        )}
+      </Field>
       <fieldset className="dp-field" style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="dp-field__label">{d("alerts.channels")}</legend>
         <div className="dp-checks">
@@ -146,7 +166,12 @@ export default function AlertsTab({ reloadKey, isAdmin, panel, setPanel, onSaved
                       </td>
                       <td>{d(`alerts.conditions.${rule.rule_key}`, rule.params)}</td>
                       <td><Chip tone={SEVERITY_TONE[rule.severity]}>{d(`alerts.severities.${rule.severity}`)}</Chip></td>
-                      <td>{rule.recipient_roles.map((role) => d(`alerts.people.${role}`)).join(", ")}</td>
+                      <td>
+                        {rule.recipient_roles.map((role) => d(`alerts.people.${role}`)).join(", ")}
+                        {rule.recipient_emails?.length ? (
+                          <div className="dp-muted">{d("alerts.extraCount", { n: rule.recipient_emails.length })}</div>
+                        ) : null}
+                      </td>
                       <td>
                         {rule.channels.map((channel) => d(`alerts.channelNames.${channel}`)).join(", ")}
                         {rule.unavailable_channels.map((channel) => (

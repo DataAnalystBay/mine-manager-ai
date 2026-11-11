@@ -34,6 +34,9 @@ _STICKY_FLAGS = {rules.FLAG_CLOCK_ADJUSTED, rules.FLAG_AFTER_APPROVAL}
 
 _CYCLE_FLAGS = {rules.FLAG_CYCLE_BELOW_MIN, rules.FLAG_CYCLE_ABOVE_MAX}
 
+# closed_by when the truck's next load closed the trip (D5-1).
+CLOSED_BY_NEXT_LOAD = "next_load"
+
 EDITABLE_FIELDS = (
     "truck_equipment_id",
     "loader_equipment_id",
@@ -146,7 +149,18 @@ def recompute_cycles(db: Session, tenant: dict, shift_id: int, truck_id: int) ->
     routes = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
 
     previous = None
-    for trip in trips:
+    for position, trip in enumerate(trips):
+        # Decision D5-1: the truck's next load closes a trip with no dump
+        # recorded. Derived like the cycle, so a void of the later load
+        # opens it again; a dump or a dispatcher confirmation always wins.
+        has_later = position < len(trips) - 1
+        if has_later and trip.lifecycle == "open" and trip.closed_by is None:
+            trip.lifecycle = "closed"
+            trip.closed_by = CLOSED_BY_NEXT_LOAD
+        elif not has_later and trip.closed_by == CLOSED_BY_NEXT_LOAD:
+            trip.lifecycle = "open"
+            trip.closed_by = None
+
         cycle = None
         spans = False
         if previous is not None:
@@ -271,7 +285,8 @@ def close_trip(
     trip = get_trip(db, tenant, trip_id)
     if trip.status == "void":
         raise error("trip_void", "This trip was voided", status.HTTP_409_CONFLICT)
-    if trip.lifecycle == "closed":
+    # A trip closed only by the next load can still get its dump time.
+    if trip.lifecycle == "closed" and trip.closed_by != CLOSED_BY_NEXT_LOAD:
         raise error("trip_closed", "This trip is already closed", status.HTTP_409_CONFLICT)
     if dumped_at is None and not confirm:
         dumped_at = now
@@ -363,7 +378,7 @@ def correct_trip(
         _apply_tonnes(db, tenant, trip, truck, shift_service.zone_for(db, tenant))
     assignment = assignment_service.at_time(db, tenant, trip.shift_id, trip.truck_equipment_id, trip.loaded_at)
     trip.assignment_id = assignment.id if assignment is not None else None
-    if "dumped_at" in changes and trip.dumped_at is not None and trip.lifecycle == "open":
+    if "dumped_at" in changes and trip.dumped_at is not None and trip.closed_by in (None, CLOSED_BY_NEXT_LOAD):
         trip.lifecycle = "closed"
         trip.closed_by = "dump"
 

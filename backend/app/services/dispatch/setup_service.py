@@ -417,6 +417,7 @@ def serialize_rule(row: DispatchAlertRule) -> dict:
         "params": row.params or {},
         "severity": row.severity,
         "recipient_roles": row.recipient_roles or [],
+        "recipient_emails": row.recipient_emails or [],
         "channels": row.channels or [],
         "requires": row.requires,
         "is_active": row.is_active,

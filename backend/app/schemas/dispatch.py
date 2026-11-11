@@ -23,6 +23,7 @@ AlertSeverity = Literal["critical", "warning", "info", "watch"]
 REPORT_APPROVER_CHOICES = ("superintendent", "mine manager", "general manager", "administrator")
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _clean(value: Optional[str]) -> Optional[str]:
@@ -417,8 +418,23 @@ class AlertRuleUpdate(BaseModel):
     params: Optional[dict[str, float]] = None
     severity: Optional[AlertSeverity] = None
     recipient_roles: Optional[list[str]] = None
+    # Extra addresses (no app role needed); an empty list clears them.
+    recipient_emails: Optional[list[str]] = None
     channels: Optional[list[str]] = None
     is_active: Optional[bool] = None
+
+    @field_validator("recipient_emails")
+    @classmethod
+    def plain_emails(cls, value: Optional[list[str]]) -> Optional[list[str]]:
+        if value is None:
+            return value
+        cleaned = list(dict.fromkeys(v.strip().lower() for v in value if v and v.strip()))
+        bad = [v for v in cleaned if not _EMAIL.match(v)]
+        if bad:
+            raise ValueError(f"Not an email address: {', '.join(bad)}")
+        if len(cleaned) > 10:
+            raise ValueError("At most 10 extra addresses per rule")
+        return cleaned
 
     @field_validator("params")
     @classmethod
@@ -458,6 +474,7 @@ class AlertRuleResponse(_Orm):
     params: dict
     severity: str
     recipient_roles: list[str]
+    recipient_emails: list[str] = Field(default_factory=list)
     channels: list[str]
     requires: Optional[str] = None
     is_active: bool

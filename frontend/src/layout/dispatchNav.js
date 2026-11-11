@@ -1,4 +1,6 @@
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
+import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
+import SpeedOutlinedIcon from "@mui/icons-material/SpeedOutlined";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import PauseCircleOutlinedIcon from "@mui/icons-material/PauseCircleOutlined";
@@ -22,6 +24,11 @@ const dispatchNavItems = [
     sectionKey: "dispatch.nav.operations",
   },
   {
+    labelKey: "dispatch.nav.live",
+    path: "/app/dispatch/live",
+    icon: DashboardOutlinedIcon,
+  },
+  {
     labelKey: "dispatch.nav.plan",
     path: "/app/dispatch/plan",
     icon: AssignmentOutlinedIcon,
@@ -38,10 +45,15 @@ const dispatchNavItems = [
     icon: PauseCircleOutlinedIcon,
   },
   {
+    labelKey: "dispatch.nav.productivity",
+    path: "/app/dispatch/productivity",
+    icon: SpeedOutlinedIcon,
+    sectionKey: "dispatch.nav.analysis",
+  },
+  {
     labelKey: "dispatch.nav.report",
     path: "/app/dispatch/report",
     icon: SummarizeOutlinedIcon,
-    sectionKey: "dispatch.nav.analysis",
   },
   {
     labelKey: "dispatch.nav.setupPage",

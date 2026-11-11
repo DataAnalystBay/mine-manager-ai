@@ -174,6 +174,18 @@ export const acknowledgeAlert = (id) => data(client.post(`/dispatch/alerts/${id}
 export const previewMorningEmail = () => data(client.get("/dispatch/email/morning/preview"));
 export const getEmailLog = () => data(client.get("/dispatch/email/log"));
 
+/* Overview, productivity and the live board (01, 06, 02 · D5) */
+
+export const getOverview = (shiftId) =>
+  data(client.get("/dispatch/overview", { params: shiftId ? { shift_id: shiftId } : {} }));
+export const getProductivity = (params) => data(client.get("/dispatch/productivity", { params, timeout: 60000 }));
+export const getLive = (shiftId, after) =>
+  data(client.get(`/dispatch/shifts/${shiftId}/live`, { params: after ? { after } : {} }));
+export const getShiftEvents = (shiftId, after) =>
+  data(client.get(`/dispatch/shifts/${shiftId}/events`, { params: after ? { after } : {} }));
+export const previewMove = (shiftId, body) => data(client.post(`/dispatch/shifts/${shiftId}/assignments/preview`, body));
+export const moveTruck = (shiftId, body) => data(client.post(`/dispatch/shifts/${shiftId}/assignments`, body));
+
 /* Files ------------------------------------------------------ */
 
 // Download a file the API builds (Excel), with the sign-in header.

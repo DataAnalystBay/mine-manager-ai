@@ -9,3 +9,5 @@ export const DispatchTrips = lazy(() => import("./DispatchTrips"));
 export const DispatchDelays = lazy(() => import("./DispatchDelays"));
 export const DispatchImport = lazy(() => import("./DispatchImport"));
 export const DispatchReport = lazy(() => import("./DispatchReport"));
+export const DispatchLive = lazy(() => import("./DispatchLive"));
+export const DispatchProductivity = lazy(() => import("./DispatchProductivity"));

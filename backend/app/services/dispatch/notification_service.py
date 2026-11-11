@@ -67,6 +67,16 @@ def recipients(db: Session, tenant: dict, roles: list[str]) -> list[str]:
     return sorted(out)
 
 
+def alert_recipients(db: Session, tenant: dict, rule: Optional[DispatchAlertRule]) -> list[str]:
+    """The rule's roles plus its extra addresses (people without an app role, D5-2)."""
+
+    if rule is None:
+        return []
+    people = set(recipients(db, tenant, list(rule.recipient_roles or [])))
+    people |= {address.lower() for address in (rule.recipient_emails or []) if address}
+    return sorted(people)
+
+
 # ------------------------------------------------------------
 # Messages
 # ------------------------------------------------------------
@@ -350,7 +360,7 @@ def run_tenant(db: Session, tenant: dict, now: datetime, *, dry_run: bool = Fals
     rule_rows = {r.rule_key: r for r in db.query(DispatchAlertRule).filter_by(**scope(tenant)).all()}
     for alert in alert_service.pending_notices(db, tenant):
         rule = rule_rows.get(alert.rule_key)
-        to = recipients(db, tenant, list(rule.recipient_roles or [])) if rule is not None else []
+        to = alert_recipients(db, tenant, rule)
         if dry_run:
             results.append({"kind": "alert", "key": str(alert.id), "status": "dry_run", "recipients": len(to)})
             continue
