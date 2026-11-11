@@ -1,0 +1,690 @@
+/*
+ * Mine Dispatch pages: Microsoft Fluent 2 patterns inside the shared
+ * Mine Manager AI shell (Target Design v1). Used by Dispatch pages only;
+ * Core and Fuel keep their own styles.
+ *
+ * Colours are tokens on .dispatch-root, redefined for dark mode under
+ * [data-theme="dark"]. Values follow the canvas.
+ */
+
+.dispatch-root {
+  --page: #f4f7fb;
+  --card: #ffffff;
+  --subtle: #f5f7fa;
+  --track: #e8ecf2;
+  --fg: #242424;
+  --fg2: #424242;
+  --fg3: #616161;
+  --link: #1d4ed8;
+  --line: #e1e5ec;
+  --line2: #eef1f5;
+  --line3: #d1d5db;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-fg: #ffffff;
+  --selbg: #eff6ff;
+  --infobg: #eff6ff;
+  --infoline: #bfdbfe;
+  --infofg: #1e3a8a;
+  --warnbg: #fff7ed;
+  --warnline: #fdba74;
+  --warnfg: #7c2d12;
+  --okbg: #f0fdf4;
+  --okline: #bbf7d0;
+  --okfg: #14532d;
+  --dangerbg: #fef2f2;
+  --dangerline: #fecaca;
+  --dangerfg: #7f1d1d;
+  --greenbg: #dcfce7;
+  --greenfg: #166534;
+  --redbg: #fee2e2;
+  --redfg: #991b1b;
+  --bluebg: #dbeafe;
+  --bluefg: #1e40af;
+  --orangebg: #ffedd5;
+  --orangefg: #9a3412;
+  --stonebg: #f1f5f9;
+  --stonefg: #475569;
+  --focus: #2563eb;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --panel-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+
+  color-scheme: light;
+  min-height: 100vh;
+  flex: 1;
+  min-width: 0;
+  background: var(--page);
+  color: var(--fg);
+  font-family: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.43;
+}
+
+.dispatch-root[data-theme="dark"] {
+  --page: #141517;
+  --card: #1e1f22;
+  --subtle: #26282c;
+  --track: #303237;
+  --fg: #f1f1f1;
+  --fg2: #c9c9c9;
+  --fg3: #a6a6a6;
+  --link: #8db4ff;
+  --line: #383a40;
+  --line2: #2d2f34;
+  --line3: #4a4c52;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-fg: #ffffff;
+  --selbg: #1c2a44;
+  --infobg: #172a46;
+  --infoline: #2d4f80;
+  --infofg: #b9d3ff;
+  --warnbg: #3a2514;
+  --warnline: #7a4a22;
+  --warnfg: #ffd2a8;
+  --okbg: #132e1e;
+  --okline: #2b6b45;
+  --okfg: #a7efc0;
+  --dangerbg: #3a1c1c;
+  --dangerline: #7a3333;
+  --dangerfg: #ffc4c4;
+  --greenbg: #173d26;
+  --greenfg: #9be6b4;
+  --redbg: #4a1f1f;
+  --redfg: #ffb4b4;
+  --bluebg: #1f3a63;
+  --bluefg: #b9d3ff;
+  --orangebg: #4a2a14;
+  --orangefg: #ffc597;
+  --stonebg: #32302e;
+  --stonefg: #d6d3d1;
+  --focus: #8db4ff;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --panel-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
+}
+
+/*
+ * The shared layout pads the page with a light background. On a dark
+ * Dispatch page, paint that frame dark too (the layout itself stays
+ * untouched for Core and Fuel).
+ */
+main:has(.dispatch-root[data-theme="dark"]) {
+  background: #141517;
+}
+
+/* The pit diagram and GPS map stay light in dark mode. */
+.dispatch-root .light-scope {
+  color-scheme: light;
+}
+
+.dispatch-root *,
+.dispatch-root *::before,
+.dispatch-root *::after {
+  box-sizing: border-box;
+}
+
+.dispatch-root a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.dispatch-root a:hover {
+  text-decoration: underline;
+}
+
+.dispatch-root :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Page ---------- */
+
+.dp-main {
+  max-width: 1440px;
+  padding: 24px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dp-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dp-breadcrumb {
+  font-size: 13px;
+  color: var(--fg3);
+}
+
+.dp-title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+}
+
+.dp-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fg2);
+}
+
+.dp-h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dp-muted {
+  color: var(--fg3);
+  font-size: 12px;
+}
+
+/* ---------- Command bar ---------- */
+
+.dp-commandbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.dp-commandbar__spacer {
+  flex: 1;
+}
+
+.dp-commandbar__meta {
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--fg3);
+}
+
+.dp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.dp-btn:hover:not(:disabled) {
+  background: var(--subtle);
+}
+
+.dp-btn:disabled {
+  color: var(--fg3);
+  cursor: not-allowed;
+}
+
+.dp-btn svg {
+  font-size: 18px;
+}
+
+.dp-btn--primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.dp-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.dp-btn--primary:disabled {
+  background: var(--track);
+  color: var(--fg3);
+}
+
+.dp-btn--outline {
+  border-color: var(--line3);
+  background: var(--card);
+}
+
+.dp-btn--danger {
+  border-color: var(--dangerline);
+  color: var(--dangerfg);
+  background: var(--card);
+}
+
+/* ---------- Message bar ---------- */
+
+.dp-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--infoline);
+  background: var(--infobg);
+  color: var(--infofg);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dp-message svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 18px;
+}
+
+.dp-message__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.dp-message--warning {
+  border-color: var(--warnline);
+  background: var(--warnbg);
+  color: var(--warnfg);
+}
+
+.dp-message--success {
+  border-color: var(--okline);
+  background: var(--okbg);
+  color: var(--okfg);
+}
+
+.dp-message--error {
+  border-color: var(--dangerline);
+  background: var(--dangerbg);
+  color: var(--dangerfg);
+}
+
+/* ---------- Pivot tabs ---------- */
+
+.dp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dp-tab {
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.dp-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---------- Layout: content + right panel ---------- */
+
+.dp-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.dp-split__main {
+  flex: 999 1 640px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dp-split__side {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dp-card {
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+
+.dp-card__head {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.dp-card__body {
+  padding: 12px 14px;
+}
+
+.dp-card__note {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line2);
+  font-size: 13px;
+  color: var(--fg2);
+}
+
+.dp-empty {
+  padding: 18px 14px;
+  color: var(--fg3);
+  font-size: 14px;
+}
+
+/* ---------- Data grid ---------- */
+
+.dp-table-wrap {
+  overflow-x: auto;
+}
+
+.dp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.dp-table th {
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg3);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.dp-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line2);
+  vertical-align: top;
+}
+
+.dp-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-table tbody tr.is-selectable {
+  cursor: pointer;
+}
+
+.dp-table tbody tr.is-selectable:hover {
+  background: var(--subtle);
+}
+
+.dp-table tbody tr[aria-selected="true"] {
+  background: var(--selbg);
+}
+
+.dp-table tbody tr.is-void td {
+  color: var(--fg3);
+  text-decoration: line-through;
+}
+
+.dp-row-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* ---------- Chips ---------- */
+
+.dp-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--stonebg);
+  color: var(--stonefg);
+}
+
+.dp-chip--ok { background: var(--greenbg); color: var(--greenfg); }
+.dp-chip--bad { background: var(--redbg); color: var(--redfg); }
+.dp-chip--info { background: var(--bluebg); color: var(--bluefg); }
+.dp-chip--warn { background: var(--orangebg); color: var(--orangefg); }
+
+/* ---------- Point cards ---------- */
+
+.dp-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.dp-tile {
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line2);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dp-tile:hover {
+  background: var(--subtle);
+}
+
+.dp-tile[aria-pressed="true"] {
+  background: var(--selbg);
+}
+
+.dp-tile strong {
+  display: block;
+}
+
+/* ---------- Detail panel (right) ---------- */
+
+.dp-panel {
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--panel-shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.dp-panel__head {
+  padding: 14px 16px 10px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dp-panel__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.dp-panel__body {
+  padding: 4px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dp-panel__foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line2);
+  display: flex;
+  gap: 8px;
+}
+
+.dp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--fg2);
+  cursor: pointer;
+}
+
+.dp-icon-btn:hover {
+  background: var(--subtle);
+}
+
+/* ---------- Form fields ---------- */
+
+.dp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dp-field__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+
+.dp-field__hint {
+  font-size: 12px;
+  color: var(--fg3);
+}
+
+.dp-input,
+.dp-select,
+.dp-textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--line3);
+  background: var(--card);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.dp-textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.dp-input:focus,
+.dp-select:focus,
+.dp-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.dp-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.dp-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.dp-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.dp-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+
+/* ---------- Key–value list ---------- */
+
+.dp-kv {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.dp-kv dt {
+  color: var(--fg3);
+}
+
+.dp-kv dd {
+  margin: 0;
+}
+
+/* ---------- Data sources list ---------- */
+
+.dp-sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dp-sources li {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line2);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dp-sources li:last-child {
+  border-bottom: 0;
+}
+
+/* ---------- Phone width ---------- */
+
+@media (max-width: 600px) {
+  .dp-main {
+    padding: 16px 16px 40px;
+  }
+
+  .dp-title {
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  .dp-kv {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .dp-kv dd {
+    margin-bottom: 6px;
+  }
+}

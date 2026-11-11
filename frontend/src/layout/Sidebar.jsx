@@ -21,6 +21,9 @@ import ModuleSwitcher
 import dispatchNavItems
   from "./dispatchNav";
 
+import DispatchThemeSwitch
+  from "./DispatchThemeSwitch";
+
 import {
   areaKeyForPath,
 } from "./moduleAreas";
@@ -1580,6 +1583,9 @@ function Sidebar({ onNavigate }) {
 
               </Box>
 
+
+              {/* Mine Dispatch pages only: light / dark (T12) */}
+              {area === "dispatch" ? <DispatchThemeSwitch /> : null}
 
               {/* Language Selector */}
 

@@ -1,6 +1,6 @@
 import { Route } from "react-router-dom";
 
-import { DispatchHome } from "./lazyPages";
+import { DispatchHome, DispatchSetup } from "./lazyPages";
 
 /*
  * Mine Dispatch routes, kept out of App.jsx so Fuel and Dispatch
@@ -14,6 +14,7 @@ export function dispatchAppRoutes() {
   return (
     <>
       <Route path="dispatch" element={<DispatchHome />} />
+      <Route path="dispatch/setup" element={<DispatchSetup />} />
     </>
   );
 }

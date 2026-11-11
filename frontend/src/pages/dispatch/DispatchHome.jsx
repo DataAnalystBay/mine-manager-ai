@@ -1,18 +1,60 @@
-import { Box, Typography } from "@mui/material";
+import { Link } from "react-router-dom";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { getSetupSummary } from "../../api/dispatchApi";
 import useAuth from "../../hooks/useAuth";
 import useModules from "../../hooks/useModules";
 import { isLoadChecker } from "../../utils/dispatchRoles";
+import { DispatchPage, MessageBar } from "./components/ui";
+import useDispatchText from "./useDispatchText";
+import { useLoad } from "./setup/helpers";
 
 /*
- * Mine Dispatch home (Phase D0 placeholder).
- * The licensed area exists so the module switcher, the sidebar and
- * role landing work end to end; the Target Design pages arrive from
- * D1b onwards (docs/dispatch/DISPATCH_TECH_PLAN_V1.md, section 9).
+ * Mine Dispatch home. Until the shift pages arrive (D3–D6) it shows
+ * what the module does and what setup still needs before a first shift.
  */
+
+const MISSING_TAB = {
+  shift_patterns: "shifts",
+  materials: "materials",
+  load_factors: "materials",
+  load_points: "points",
+  dump_points: "points",
+  routes: "points",
+  delay_reasons: "reasons",
+  haul_trucks: "equipment",
+  loading_units: "equipment",
+};
+
+function SetupProgress() {
+  const { d } = useDispatchText();
+  const { data } = useLoad(getSetupSummary, 0);
+  if (!data) {
+    return null;
+  }
+  return (
+    <section className="dp-card" aria-labelledby="dp-progress-title">
+      <div className="dp-card__head">
+        <h2 className="dp-h2" id="dp-progress-title">{d("home.progressTitle")}</h2>
+        <Link to="/app/dispatch/setup">{d("home.openSetup")}</Link>
+      </div>
+      {data.missing.length ? (
+        <ul className="dp-sources">
+          {data.missing.map((key) => (
+            <li key={key}>
+              <span>{d(`home.missing.${key}`)}</span>
+              <Link to={`/app/dispatch/setup?tab=${MISSING_TAB[key] || "equipment"}`}>{d("common.edit")}</Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="dp-card__body">{d("home.progressDone")}</div>
+      )}
+    </section>
+  );
+}
+
 function DispatchHome() {
-  const { t } = useLanguage();
+  const { d } = useDispatchText();
   const { user } = useAuth();
   const { modules, loading } = useModules();
 
@@ -21,49 +63,16 @@ function DispatchHome() {
   }
 
   return (
-    <Box component="main" sx={{ p: { xs: 2, md: 4 }, maxWidth: 960 }}>
-      <Box
-        sx={{
-          p: { xs: 2.5, md: 3.5 },
-          borderRadius: "8px",
-          border: "1px solid #e1e5ec",
-          bgcolor: "#ffffff",
-          display: "flex",
-          flexDirection: "column",
-          gap: 1.5,
-        }}
-      >
-        <Typography sx={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", color: "#616161" }}>
-          {t("dispatch.home.eyebrow")}
-        </Typography>
-        <Typography component="h1" sx={{ m: 0, fontSize: 28, fontWeight: 600, color: "#242424" }}>
-          {t("dispatch.home.title")}
-        </Typography>
-        <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: "#424242" }}>
-          {t("dispatch.home.lead")}
-        </Typography>
-        <Box
-          role="status"
-          sx={{
-            p: 1.5,
-            borderRadius: "6px",
-            border: "1px solid",
-            borderColor: modules.dispatch ? "#bfdbfe" : "#fdba74",
-            bgcolor: modules.dispatch ? "#eff6ff" : "#fff7ed",
-            color: modules.dispatch ? "#1e3a8a" : "#7c2d12",
-            fontSize: 14,
-            lineHeight: 1.5,
-          }}
-        >
-          {modules.dispatch ? t("dispatch.home.building") : t("dispatch.home.notLicensed")}
-        </Box>
-        {modules.dispatch && isLoadChecker(user?.role) ? (
-          <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: "#424242" }}>
-            {t("dispatch.home.phoneLater")}
-          </Typography>
-        ) : null}
-      </Box>
-    </Box>
+    <DispatchPage title={d("home.title")} subtitle={d("home.lead")}>
+      {modules.dispatch ? (
+        <>
+          <MessageBar>{d("home.building")}</MessageBar>
+          {isLoadChecker(user?.role) ? <MessageBar tone="warning">{d("home.phoneLater")}</MessageBar> : <SetupProgress />}
+        </>
+      ) : (
+        <MessageBar tone="warning">{d("home.notLicensed")}</MessageBar>
+      )}
+    </DispatchPage>
   );
 }
 

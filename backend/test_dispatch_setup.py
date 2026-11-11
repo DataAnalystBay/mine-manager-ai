@@ -47,8 +47,9 @@ from app.models.dispatch import (  # noqa: E402
     DispatchDelayReason,
 )
 from app.models.mine import MineSettings  # noqa: E402
-from app.services.dispatch import defaults, rules  # noqa: E402
-from app.services.module_license_service import enable_module  # noqa: E402
+from app.scripts import seed_dispatch_demo  # noqa: E402
+from app.services.dispatch import defaults, rules, setup_service  # noqa: E402
+from app.services.module_license_service import enable_module, enabled_modules  # noqa: E402
 
 
 BACKEND = Path(__file__).resolve().parent
@@ -306,6 +307,32 @@ class DefaultsTests(unittest.TestCase):
     def test_defaults_are_per_site(self):
         defaults.ensure_defaults(self.db, TENANTS[1])
         self.assertEqual(self.db.query(DispatchDelayReason).filter_by(company_id=2).count(), 0)
+
+
+class DemoSeedTests(unittest.TestCase):
+    def test_seed_builds_the_sample_site_and_is_idempotent(self):
+        engine = make_engine(BASE_TABLES + DISPATCH_TABLES)
+        db = sessionmaker(bind=engine)()
+        try:
+            first = seed_dispatch_demo.seed(db, without_core=True, password="test-password-only")
+            self.assertEqual(first["users_created"], 4)
+            tenant = {"company_id": first["company_id"], "mine_id": first["mine_id"]}
+            self.assertEqual(
+                enabled_modules(db, tenant["company_id"], tenant["mine_id"]),
+                {"core": False, "fuel": False, "dispatch": True},
+            )
+            summary = setup_service.setup_summary(db, tenant)
+            self.assertEqual(summary["missing"], [])
+            self.assertEqual(summary["haul_trucks"], 8)
+            self.assertEqual(summary["loading_units"], 3)
+            self.assertEqual(summary["routes"], 4)
+
+            second = seed_dispatch_demo.seed(db, without_core=True, password="test-password-only")
+            self.assertEqual(second["users_created"], 0)
+            self.assertEqual(setup_service.setup_summary(db, tenant), summary)
+        finally:
+            db.close()
+            engine.dispose()
 
 
 # ------------------------------------------------------------------

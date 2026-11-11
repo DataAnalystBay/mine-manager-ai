@@ -1,4 +1,5 @@
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
+import TuneIcon from "@mui/icons-material/Tune";
 
 /*
  * Mine Dispatch navigation (Target Design v1, shared sidebar).
@@ -13,6 +14,12 @@ const dispatchNavItems = [
     icon: LocalShippingIcon,
     end: true,
     sectionKey: "dispatch.nav.operations",
+  },
+  {
+    labelKey: "dispatch.nav.setupPage",
+    path: "/app/dispatch/setup",
+    icon: TuneIcon,
+    sectionKey: "dispatch.nav.setup",
   },
 ];
 
