@@ -1470,6 +1470,13 @@ main:has(.dispatch-root[data-theme="dark"]) {
   white-space: nowrap;
 }
 
+.dp-impact__rate {
+  display: block;
+  color: var(--fg3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 /* Event feed */
 
 .dp-feed {

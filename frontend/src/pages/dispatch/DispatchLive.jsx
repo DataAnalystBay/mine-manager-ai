@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import CloseIcon from "@mui/icons-material/Close";
@@ -151,24 +151,39 @@ function Impact({ preview, lanes }) {
   const { d, number } = useDispatchText();
   const name = (id) => lanes.find((lane) => lane.loader_equipment_id === id)?.loader || d("common.none");
   const mf = (value) => (value === null || value === undefined ? d("common.none") : number(value, 2));
+  const missing = (value) => value === null || value === undefined;
   const before = preview.forecast_before;
   const after = preview.forecast_after;
   // The preview's forecast uses the D2 rate model, which differs from the
-  // overview's "at the current rate" forecast; only the change is shown.
-  const change = (a, b) => (a === null || a === undefined || b === null || b === undefined ? null : b - a);
+  // overview's "at the current rate" forecast; only the change is shown
+  // (T6/T7), split by excavator so the dispatcher can see where it comes from.
+  const change = (a, b) => (missing(a) || missing(b) ? null : b - a);
   const signed = (value) =>
-    value === null ? d("common.none") : `${value > 0 ? "+" : value < 0 ? "−" : "±"}${number(Math.abs(value))} ${d("common.t")}`;
+    missing(value) ? d("common.none") : `${value > 0 ? "+" : value < 0 ? "−" : "±"}${number(Math.abs(value))} ${d("common.t")}`;
   const total = change(before.total_t, after.total_t);
-  const ore = change(before.ore_t, after.ore_t);
   const loss = total !== null && total < 0 ? -total : null;
+  const effects = preview.effects || [];
+  const full = effects.find((e) => e.loader_id === preview.to_loader_id && e.at_limit_before);
+  const guessed = effects.filter((e) => !e.cycle_measured && !missing(e.cycle_min));
   return (
     <div className="dp-impact">
       <h3 className="dp-h3">{d("live.impactTitle")}</h3>
       <dl className="dp-kv">
-        <dt>{d("live.impactForecast")}</dt>
+        {effects.map((e) => (
+          <Fragment key={e.loader_id}>
+            <dt>
+              {d("live.impactLoader", { kind: d(`materials.kinds.${e.kind || "other"}`), loader: name(e.loader_id) })}
+              {missing(e.loads_per_hour_before) || missing(e.loads_per_hour_after) ? null : (
+                <span className="dp-impact__rate">
+                  {d("live.impactRate", { before: number(e.loads_per_hour_before, 1), after: number(e.loads_per_hour_after, 1) })}
+                </span>
+              )}
+            </dt>
+            <dd><strong>{signed(e.change_t)}</strong></dd>
+          </Fragment>
+        ))}
+        <dt>{d("live.impactTotal", { h: number(preview.remaining_hours, 1) })}</dt>
         <dd><strong>{signed(total)}</strong></dd>
-        <dt>{d("live.impactOre")}</dt>
-        <dd><strong>{signed(ore)}</strong></dd>
         {preview.from_loader_id ? (
           <>
             <dt>{d("live.impactMatch", { loader: name(preview.from_loader_id) })}</dt>
@@ -178,8 +193,18 @@ function Impact({ preview, lanes }) {
         <dt>{d("live.impactMatch", { loader: name(preview.to_loader_id) })}</dt>
         <dd>{mf(preview.to_match_before)} → <strong>{mf(preview.to_match_after)}</strong></dd>
       </dl>
+      {full ? (
+        <p className="dp-muted">{d("live.impactAtLimit", { loader: name(full.loader_id), limit: number(full.loading_limit_per_hour, 1) })}</p>
+      ) : null}
       {loss ? <MessageBar tone="warning">{d("live.impactWorse", { t: number(loss) })}</MessageBar> : null}
-      <p className="dp-muted">{d("live.impactNote", { h: number(preview.remaining_hours, 1) })}</p>
+      {guessed.length ? (
+        <p className="dp-muted">
+          {d("live.impactRouteMin", {
+            list: guessed.map((e) => `${name(e.loader_id)} (${d("live.minutesShort", { m: number(e.cycle_min) })})`).join(", "),
+          })}
+        </p>
+      ) : null}
+      <p className="dp-muted">{d("live.impactNote")}</p>
     </div>
   );
 }

@@ -167,6 +167,9 @@ def _loader_stats(db: Session, tenant: dict, shift: DispatchShift) -> dict[int, 
         stats[line.loader_equipment_id] = {
             "load_time": 60.0 / float(line.planned_loads_per_hour) if line.planned_loads_per_hour else None,
             "cycle": rules.reference_cycle(cycles, route_min),
+            # Until enough cycles are measured the route's set minimum stands
+            # in, which is the fastest likely cycle: the change is an upper bound.
+            "cycle_measured": len(cycles) >= rules.MIN_REFERENCE_CYCLES,
             "tonnes_per_trip": factor_t,
             "kind": materials[line.material_id].kind if line.material_id in materials else None,
             "done_t": sum(tonnes),
@@ -232,10 +235,39 @@ def preview(db: Session, tenant: dict, shift: DispatchShift, truck_id: int, to_l
         )
         return round(value, 2) if value is not None else None
 
+    def effect(loader_id: Optional[int]) -> Optional[dict]:
+        """One excavator's part of the change, so the panel can say why.
+
+        A truck adds tonnes only where the excavator has spare loading
+        capacity: at an excavator already loading at its limit the extra
+        truck queues and adds nothing, and the truck's whole output is lost.
+        """
+        if loader_id is None or loader_id not in stats:
+            return None
+        stat = stats[loader_id]
+        rate_before = _rate_per_hour(stat, counts.get(loader_id, 0))
+        rate_after = _rate_per_hour(stat, after.get(loader_id, 0))
+        limit = 60.0 / stat["load_time"] if stat["load_time"] else None
+        change = None
+        if rate_before is not None and rate_after is not None and stat["tonnes_per_trip"] is not None:
+            change = round((rate_after - rate_before) * remaining_h * stat["tonnes_per_trip"])
+        return {
+            "loader_id": loader_id,
+            "kind": stat["kind"],
+            "change_t": change,
+            "loads_per_hour_before": round(rate_before, 1) if rate_before is not None else None,
+            "loads_per_hour_after": round(rate_after, 1) if rate_after is not None else None,
+            "loading_limit_per_hour": round(limit, 1) if limit is not None else None,
+            "at_limit_before": limit is not None and rate_before is not None and rate_before >= limit - 1e-9,
+            "cycle_min": stat["cycle"],
+            "cycle_measured": stat["cycle_measured"],
+        }
+
     return {
         "truck_equipment_id": truck_id,
         "from_loader_id": from_loader_id,
         "to_loader_id": to_loader_id,
+        "effects": [e for e in (effect(from_loader_id), effect(to_loader_id)) if e is not None],
         "from_match_before": match(from_loader_id, counts),
         "from_match_after": match(from_loader_id, after),
         "to_match_before": match(to_loader_id, counts),

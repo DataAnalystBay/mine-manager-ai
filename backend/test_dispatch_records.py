@@ -513,6 +513,42 @@ class AssignmentTests(DispatchApiCase):
         self.assertEqual(preview["from_loader_id"], self.eq["EX-02"])
         self.assertLess(preview["from_match_after"], preview["from_match_before"])
         self.assertEqual(self.ok(self.client.get(f"/api/dispatch/shifts/{shift}/assignments")), before)
+        ex2 = next(e for e in preview["effects"] if e["loader_id"] == self.eq["EX-02"])
+        self.assertTrue(ex2["cycle_measured"])  # five 15-minute cycles at EX-02
+        self.assertEqual(ex2["cycle_min"], 15.0)
+
+    def test_preview_change_by_hand(self):
+        """MT86-01 leaves EX-01 (truck-limited) for EX-02 (already at its loading limit).
+
+        By hand: 340 min (5.67 h) of the shift are left. EX-01's cycle is its
+        route minimum, 18 min (no cycles measured yet), so one truck makes
+        60 / 18 = 3.33 loads/h x 42 t. EX-02 with two trucks on a 9-minute
+        cycle already loads 13.3/h, its limit, so a third truck only queues.
+        The shift loses that truck's output for the rest of the shift (793 t),
+        not a whole shift (1,680 t), and gains nothing at EX-02.
+        """
+        shift = self.published_shift()
+        preview = self.ok(self.client.post(f"/api/dispatch/shifts/{shift}/assignments/preview", json={
+            "truck_equipment_id": self.eq["MT86-01"], "loader_equipment_id": self.eq["EX-02"],
+        }))
+        hours_left = 340 / 60
+        one_truck = round(60 / 18 * hours_left * 42)
+        self.assertEqual(one_truck, 793)
+        self.assertEqual(preview["remaining_hours"], round(hours_left, 2))
+
+        effects = {e["loader_id"]: e for e in preview["effects"]}
+        ex1, ex2 = effects[self.eq["EX-01"]], effects[self.eq["EX-02"]]
+        self.assertEqual((ex1["kind"], ex1["change_t"]), ("ore", -one_truck))
+        self.assertEqual((ex1["loads_per_hour_before"], ex1["loads_per_hour_after"]), (3.3, 0.0))
+        self.assertEqual((ex1["cycle_min"], ex1["cycle_measured"]), (18.0, False))
+        self.assertTrue(ex2["at_limit_before"])
+        self.assertEqual((ex2["kind"], ex2["change_t"]), ("waste", 0))
+        self.assertEqual((ex2["loads_per_hour_before"], ex2["loads_per_hour_after"], ex2["loading_limit_per_hour"]), (13.3, 13.3, 13.3))
+
+        # The panel shows only the change; it equals the per-excavator parts.
+        before, after = preview["forecast_before"], preview["forecast_after"]
+        self.assertEqual(after["total_t"] - before["total_t"], -one_truck)
+        self.assertEqual(after["ore_t"] - before["ore_t"], -one_truck)
 
 
 class TripTests(DispatchApiCase):
