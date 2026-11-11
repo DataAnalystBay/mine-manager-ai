@@ -19,6 +19,8 @@ UsageMeter = Literal["hours", "km"]
 
 BaselineSource = Literal["manufacturer", "history", "manual"]
 
+DispatchRole = Literal["haul", "load", "support"]
+
 
 class EquipmentBase(BaseModel):
     model: Optional[str] = Field(default=None, max_length=120)
@@ -28,6 +30,10 @@ class EquipmentBase(BaseModel):
     baseline_lph: Optional[float] = Field(default=None, gt=0, le=10000)
     baseline_source: Optional[BaselineSource] = None
     telematics_ref: Optional[str] = Field(default=None, max_length=120)
+    # Mine Dispatch fields (optional; Fuel never sends them).
+    dispatch_role: Optional[DispatchRole] = None
+    nominal_payload_t: Optional[float] = Field(default=None, gt=0, le=500)
+    has_driver_phone: bool = False
 
 
 class EquipmentCreate(EquipmentBase):
@@ -53,7 +59,18 @@ class EquipmentUpdate(BaseModel):
     # Phase 3: changing a baseline needs a reason (kept in the audit log).
     baseline_reason: Optional[str] = Field(default=None, max_length=500)
     telematics_ref: Optional[str] = Field(default=None, max_length=120)
+    dispatch_role: Optional[DispatchRole] = None
+    nominal_payload_t: Optional[float] = Field(default=None, gt=0, le=500)
+    has_driver_phone: Optional[bool] = None
     is_active: Optional[bool] = None
+
+    @field_validator("has_driver_phone")
+    @classmethod
+    def driver_phone_not_null(cls, value: Optional[bool]) -> Optional[bool]:
+        # Omit the field to leave it unchanged; null is not a value.
+        if value is None:
+            raise ValueError("has_driver_phone must be true or false")
+        return value
 
     @field_validator("code")
     @classmethod
@@ -78,6 +95,9 @@ class EquipmentResponse(BaseModel):
     baseline_lph: Optional[float] = None
     baseline_source: Optional[str] = None
     telematics_ref: Optional[str] = None
+    dispatch_role: Optional[str] = None
+    nominal_payload_t: Optional[float] = None
+    has_driver_phone: bool = False
     is_active: bool
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None

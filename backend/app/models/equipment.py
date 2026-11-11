@@ -1,5 +1,6 @@
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     ForeignKey,
@@ -24,6 +25,10 @@ EQUIPMENT_CLASSES = (
 )
 
 USAGE_METERS = ("hours", "km")
+
+# Mine Dispatch role (separate from the class: a loader can be
+# "support" rather than a loading unit). Null = not used by Dispatch.
+DISPATCH_ROLES = ("haul", "load", "support")
 
 
 class Equipment(Base):
@@ -50,6 +55,10 @@ class Equipment(Base):
             "ix_equipment_tenant",
             "company_id",
             "mine_id",
+        ),
+        CheckConstraint(
+            "dispatch_role IS NULL OR dispatch_role IN ('haul', 'load', 'support')",
+            name="ck_equipment_dispatch_role",
         ),
     )
 
@@ -89,6 +98,23 @@ class Equipment(Base):
     # Identifier in an external telematics system (Wialon,
     # VisionLink, ...). Not used until telematics is connected.
     telematics_ref = Column(String(120), nullable=True)
+
+    # --- Mine Dispatch fields (shared registry, Dispatch plan T2) ---
+
+    # haul | load | support, or null when Dispatch does not use it.
+    dispatch_role = Column(String(20), nullable=True)
+
+    # Rated payload in tonnes. Checks load factors and plan capacity;
+    # never used as a tonnage fallback (missing is not zero).
+    nominal_payload_t = Column(Numeric(8, 1), nullable=True)
+
+    # The driver uses the Dispatch driver phone (board M4).
+    has_driver_phone = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+    )
 
     is_active = Column(Boolean, nullable=False, default=True)
 

@@ -28,6 +28,8 @@ ROLE_MINE_MANAGER: Final[str] = "mine manager"
 ROLE_SUPERINTENDENT: Final[str] = "superintendent"
 ROLE_VIEWER: Final[str] = "viewer"
 ROLE_FUEL_ATTENDANT: Final[str] = "fuel attendant"
+ROLE_DISPATCHER: Final[str] = "dispatcher"
+ROLE_LOAD_CHECKER: Final[str] = "load checker"
 
 
 VALID_ROLES: Final[set[str]] = {
@@ -37,6 +39,8 @@ VALID_ROLES: Final[set[str]] = {
     ROLE_SUPERINTENDENT,
     ROLE_VIEWER,
     ROLE_FUEL_ATTENDANT,
+    ROLE_DISPATCHER,
+    ROLE_LOAD_CHECKER,
 }
 
 
@@ -551,3 +555,121 @@ def require_fuel_supervisor(
         )
 
     return current_user
+
+
+# ============================================================
+# MINE DISPATCH
+# ============================================================
+#
+# Roles (Dispatch plan, decision T3):
+#   Load Checker  records loads and delays on the phone
+#   Dispatcher    runs the live board, corrects trips, moves trucks
+#   Superintendent (shift supervisor, "мастер") and above publish
+#   plans and approve shift reports.
+
+DISPATCH_SUPERVISOR_ROLES: Final[frozenset[str]] = frozenset({
+    ROLE_SUPERINTENDENT,
+    ROLE_MINE_MANAGER,
+    ROLE_GENERAL_MANAGER,
+    ROLE_ADMINISTRATOR,
+})
+
+# Phone-only roles do not read the Dispatch desktop pages.
+DISPATCH_NON_READER_ROLES: Final[frozenset[str]] = frozenset({
+    ROLE_FUEL_ATTENDANT,
+    ROLE_LOAD_CHECKER,
+})
+
+
+def _require_one_of(
+    current_user: User,
+    allowed_roles: frozenset[str],
+    message: str,
+) -> User:
+    if normalize_role(current_user.role) not in allowed_roles:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=message,
+        )
+    return current_user
+
+
+def require_dispatch_reader(
+    current_user: User = Depends(
+        get_current_user
+    ),
+) -> User:
+    """
+    Allow every role that may read the Dispatch desktop pages:
+    all roles except Fuel Attendants and Load Checkers, who use
+    their phone screens.
+    """
+
+    if normalize_role(current_user.role) in DISPATCH_NON_READER_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This role uses the phone screens",
+        )
+    return current_user
+
+
+def require_dispatch_recorder(
+    current_user: User = Depends(
+        get_current_user
+    ),
+) -> User:
+    """
+    Allow users who may record loads and delays: Load Checkers,
+    Dispatchers, and Superintendent and above.
+    """
+
+    return _require_one_of(
+        current_user,
+        DISPATCH_SUPERVISOR_ROLES | {ROLE_LOAD_CHECKER, ROLE_DISPATCHER},
+        (
+            "Recording loads requires Load Checker, Dispatcher, "
+            "Superintendent, Mine Manager, General Manager, "
+            "or Administrator access"
+        ),
+    )
+
+
+def require_dispatcher(
+    current_user: User = Depends(
+        get_current_user
+    ),
+) -> User:
+    """
+    Allow users who may run the live board, correct trips and
+    delays (a reason is always required) and move trucks:
+    Dispatchers, and Superintendent and above.
+    """
+
+    return _require_one_of(
+        current_user,
+        DISPATCH_SUPERVISOR_ROLES | {ROLE_DISPATCHER},
+        (
+            "This action requires Dispatcher, Superintendent, "
+            "Mine Manager, General Manager, or Administrator access"
+        ),
+    )
+
+
+def require_dispatch_approver(
+    current_user: User = Depends(
+        get_current_user
+    ),
+) -> User:
+    """
+    Allow users who may publish shift plans and approve shift
+    reports: Superintendent (shift supervisor) and above.
+    """
+
+    return _require_one_of(
+        current_user,
+        DISPATCH_SUPERVISOR_ROLES,
+        (
+            "This action requires Superintendent, Mine Manager, "
+            "General Manager, or Administrator access"
+        ),
+    )

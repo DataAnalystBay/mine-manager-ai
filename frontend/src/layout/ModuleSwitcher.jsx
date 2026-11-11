@@ -2,45 +2,46 @@ import { useState } from "react";
 import { Box, Menu, MenuItem, Typography } from "@mui/material";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
-import InsightsIcon from "@mui/icons-material/Insights";
 import UnfoldMoreIcon from "@mui/icons-material/UnfoldMore";
 import CheckIcon from "@mui/icons-material/Check";
 
 import { useLanguage } from "../context/LanguageContext";
+import useAuth from "../hooks/useAuth";
 import { fmt } from "../i18n/fuelTranslations";
 import useModules from "../hooks/useModules";
+import { ADMIN_AREA, areaKeyForPath, availableAreas } from "./moduleAreas";
 
 /*
  * Target Design: shared sidebar with a module switcher.
- * Shown only when the site has more than Core licensed.
+ * Lists only the modules the site has licensed; shown when there is
+ * more than one place to go.
  */
-
-const MODULES = [
-  { key: "core", labelKey: "fuel.module.core", path: "/app", icon: InsightsIcon },
-  { key: "fuel", labelKey: "fuel.module.fuel", path: "/app/fuel", icon: LocalGasStationIcon },
-];
 
 function ModuleSwitcher({ onNavigate }) {
   const { t } = useLanguage();
+  const { user } = useAuth();
   const { modules } = useModules();
   const location = useLocation();
   const navigate = useNavigate();
   const [anchor, setAnchor] = useState(null);
 
-  const available = MODULES.filter((module) => modules[module.key]);
+  const isAdministrator = user?.role === "Administrator";
+  const available = availableAreas(modules, isAdministrator);
   if (available.length < 2) {
     return null;
   }
 
-  const current = location.pathname.startsWith("/app/fuel") ? MODULES[1] : MODULES[0];
+  const areaKey = areaKeyForPath(location.pathname);
+  const current =
+    available.find((area) => area.key === areaKey) ||
+    (areaKey === "core" && !modules.core ? ADMIN_AREA : available[0]);
   const CurrentIcon = current.icon;
   const currentLabel = t(current.labelKey);
 
-  const choose = (module) => {
+  const choose = (area) => {
     setAnchor(null);
-    if (module.key !== current.key) {
-      navigate(module.path);
+    if (area.key !== current.key) {
+      navigate(area.path);
       onNavigate?.();
     }
   };
@@ -107,18 +108,18 @@ function ModuleSwitcher({ onNavigate }) {
         onClose={() => setAnchor(null)}
         slotProps={{ paper: { sx: { minWidth: 230, borderRadius: "12px" } } }}
       >
-        {available.map((module) => {
-          const Icon = module.icon;
-          const selected = module.key === current.key;
+        {available.map((area) => {
+          const Icon = area.icon;
+          const selected = area.key === current.key;
           return (
             <MenuItem
-              key={module.key}
+              key={area.key}
               selected={selected}
-              onClick={() => choose(module)}
+              onClick={() => choose(area)}
               sx={{ gap: 1.25, minHeight: 44, fontWeight: 700 }}
             >
               <Icon sx={{ fontSize: 20, color: "#475569" }} aria-hidden="true" />
-              <Box component="span" sx={{ flex: 1 }}>{t(module.labelKey)}</Box>
+              <Box component="span" sx={{ flex: 1 }}>{t(area.labelKey)}</Box>
               {selected ? <CheckIcon sx={{ fontSize: 18, color: "#1d4ed8" }} aria-hidden="true" /> : null}
             </MenuItem>
           );

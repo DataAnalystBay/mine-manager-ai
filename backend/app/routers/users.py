@@ -27,6 +27,8 @@ ALLOWED_ROLES = {
     "Superintendent",
     "Viewer",
     "Fuel Attendant",
+    "Dispatcher",
+    "Load Checker",
 }
 
 

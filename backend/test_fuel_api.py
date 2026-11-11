@@ -145,7 +145,7 @@ class FuelApiContractTests(unittest.TestCase):
 
         # --- setup as administrator --------------------------------
         self.as_user("Administrator", 1, name="Admin")
-        self.assertEqual(client.get("/api/modules").json(), {"core": True, "fuel": True})
+        self.assertEqual(client.get("/api/modules").json(), {"core": True, "fuel": True, "dispatch": False})
 
         truck = client.post("/api/equipment", json={
             "code": "mt86-04", "model": "MT86", "equipment_class": "haul_truck",
@@ -492,7 +492,7 @@ class FuelApiContractTests(unittest.TestCase):
 
     def test_unlicensed_site_and_viewer_are_refused(self):
         self.as_user("Administrator", 21, company_id=2)
-        self.assertEqual(self.client.get("/api/modules").json(), {"core": True, "fuel": False})
+        self.assertEqual(self.client.get("/api/modules").json(), {"core": True, "fuel": False, "dispatch": False})
         self.assertEqual(self.client.get("/api/fuel/tanks").status_code, 403)
 
         self.as_user("Viewer", 22, company_id=1)

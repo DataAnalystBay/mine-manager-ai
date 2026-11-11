@@ -1,0 +1,19 @@
+import { Route } from "react-router-dom";
+
+import { DispatchHome } from "./lazyPages";
+
+/*
+ * Mine Dispatch routes, kept out of App.jsx so Fuel and Dispatch
+ * route changes never touch the same lines.
+ *
+ * dispatchAppRoutes(): pages inside the main layout (sidebar), under /app.
+ * Phone routes (full screen, M1–M5) are added in phase D6.
+ */
+
+export function dispatchAppRoutes() {
+  return (
+    <>
+      <Route path="dispatch" element={<DispatchHome />} />
+    </>
+  );
+}

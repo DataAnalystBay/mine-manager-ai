@@ -1,8 +1,8 @@
 # Mine Manager AI — Mine Dispatch V1.0 Technical Plan
 
-Status: Draft for review. Read-only audit done; **no application code has been written**. Review this plan before Phase D0 starts.
-Date: 2026-11-10
-Branch: `docs/dispatch-v1-plan`. It was cut from `e278fe5` (Fuel Phase 3) in its own worktree, because Fuel Phase 4 is uncommitted in the main checkout.
+Status: Approved. Decisions T1–T15 accepted on 2026-11-11 (section 11). Building on branch `feature/dispatch-v1`, cut from `10054e3` (Fuel Phase 4).
+Date: 2026-11-10, updated 2026-11-11
+History: the audit and plan were written on `docs/dispatch-v1-plan`, cut from `e278fe5` (Fuel Phase 3), in a separate worktree.
 Product context: [DISPATCH_CONTEXT_V1.md](DISPATCH_CONTEXT_V1.md). Target Design v1: https://claude.ai/artifact/NVZjnLAEoQBGhUGsQNShAa
 
 Contents:
@@ -463,7 +463,7 @@ Add three nullable or defaulted columns to the shared `equipment` table. There i
 | `has_driver_phone` | `Boolean`, not null, default false | The driver uses the M4 driver phone. Shown as "Driver phone: yes / no" for trucks and "Checker phone" for loading units | Dispatch |
 
 **How to coordinate with Fuel:**
-- The columns go in the first Dispatch migration (DM1), on top of Fuel's head (section 6).
+- The columns go in the first Dispatch migration, DM0 `e6b8d0f2a4c7` (built in D0), on top of Fuel's head `d5a7c9e1f3b4` (section 6).
 - `schemas/equipment.py`:
   - `EquipmentBase`, `EquipmentUpdate` and `EquipmentResponse` gain the three fields, all optional.
   - Fuel's Setup page and Fuel's tests send none of them, so they are not affected.
@@ -622,7 +622,8 @@ Every resolution writes a revision with the reason and who resolved it. The orig
 
 | Migration | Phase | Contents |
 | --- | --- | --- |
-| DM1 `dispatch_foundation` | D1 | The 3 `equipment` columns; `dispatch_settings`, `dispatch_shift_patterns`, `dispatch_crews`, `dispatch_materials`, `dispatch_load_factors`, `dispatch_points`, `dispatch_routes`, `dispatch_delay_reasons`, `dispatch_alert_rules` |
+| DM0 `e6b8d0f2a4c7_dispatch_equipment_fields` (built) | D0 | The 3 `equipment` columns and the `ck_equipment_dispatch_role` check, on top of Fuel Phase 4's `d5a7c9e1f3b4` |
+| DM1 `dispatch_foundation` | D1 | `dispatch_settings`, `dispatch_shift_patterns`, `dispatch_crews`, `dispatch_materials`, `dispatch_load_factors`, `dispatch_points`, `dispatch_routes`, `dispatch_delay_reasons`, `dispatch_alert_rules` |
 | DM2 `dispatch_records` | D2 | `dispatch_shifts`, `dispatch_shift_plans`, `dispatch_plan_loaders`, `dispatch_plan_trucks`, `dispatch_plan_items`, `dispatch_assignments`, `dispatch_trips`, `dispatch_trip_events`, `dispatch_trip_revisions`, `dispatch_delays`, `dispatch_delay_revisions`, `dispatch_devices`, `dispatch_sync_ops`, `dispatch_sync_conflicts`, `dispatch_shift_closes`, `dispatch_handover_notes` |
 | DM3 `dispatch_reports_alerts` | D3–D4 | `dispatch_import_batches`, `dispatch_import_aliases` (D3), `dispatch_shift_reports`, `dispatch_alerts` (D4). If D3 and D4 merge separately, split into DM3a / DM3b |
 | DM4 `dispatch_live` | D6 | `dispatch_messages`, `dispatch_suggestions` |
@@ -873,11 +874,11 @@ For every page:
 
 ---
 
-## 11. Decisions needed
+## 11. Decisions
 
-Each decision has a recommendation; the plan assumes the recommendation until the user decides otherwise.
+**Accepted on 2026-11-11.** The user approved all of T1–T15 as recommended ("Accept all"). The third column is now the agreed decision.
 
-| # | Decision | Recommendation |
+| # | Decision | Accepted decision (2026-11-11) |
 | --- | --- | --- |
 | T1 | **Core switch-off.** Core is implicit for every site, so a Dispatch-only (or Fuel-only) customer still sees Core pages and APIs | In D0, a `mine_modules` row `core` with status `suspended` turns Core off. Without a row, Core stays on, so existing customers are unaffected. Add a router-level `require_module("core")` on the Core routers, and hide Core in the sidebar and switcher. Fuel benefits too |
 | T2 | **Where the Dispatch equipment fields live** | Three nullable or defaulted columns on the shared `equipment` table (section 3); no side table |
