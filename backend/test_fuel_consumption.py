@@ -39,6 +39,7 @@ TABLES = (
     "fuel_prices",
     "fuel_settings",
     "fuel_transactions",
+    "fuel_telematics_readings",
 )
 
 

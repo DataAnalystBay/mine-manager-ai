@@ -5,6 +5,7 @@ Fuel Phase 3 API: Overview, Consumption, baselines and monthly plans
 
 import logging
 from datetime import date, timedelta
+from types import SimpleNamespace
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -21,7 +22,7 @@ from app.auth.dependencies import (
 from app.database import get_db
 from app.models.user import User
 from app.services.audit_log_service import log_audit
-from app.services.fuel import anomaly_service, consumption, overview_service, plan_service
+from app.services.fuel import action_service, anomaly_service, consumption, overview_service, plan_service, planning_service
 from app.services.fuel.common import local_date, site_zone, utc_now
 from app.services.fuel.setup_service import get_settings
 from app.services.module_license_service import require_module
@@ -50,6 +51,16 @@ def require_fuel_reader(current_user: User = Depends(get_current_user)) -> User:
 
 class PlanRequest(BaseModel):
     litres: Optional[float] = Field(default=None, gt=0, le=100_000_000)
+
+
+class PurchaseRequest(BaseModel):
+    """Board 09 "Create purchase request": an action on the Actions board."""
+
+    title: str = Field(min_length=1, max_length=300)
+    description: Optional[str] = Field(default=None, max_length=4000)
+    owner_team: Optional[str] = Field(default=None, max_length=120)
+    owner_name: Optional[str] = Field(default=None, max_length=255)
+    due_date: Optional[date] = None
 
 
 def _audit(db: Session, user: User, action: str, entity_type: str, entity_id, name: str, description: str) -> None:
@@ -157,3 +168,27 @@ def fuel_plan_set(
         f"Fuel plan {first.isoformat()[:7]}: {data.litres if data.litres is not None else 'removed'} L",
     )
     return plan_service.serialize(row) if row else {"month": first.isoformat()[:7], "litres": None}
+
+
+@router.get("/planning")
+def fuel_planning(
+    month: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}$"),
+    tenant: dict = Depends(fuel_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_fuel_reader),
+):
+    return planning_service.planning(db, tenant, utc_now(), plan_service.parse_month(month) if month else None)
+
+
+@router.post("/planning/purchase-request", status_code=201)
+def fuel_purchase_request(
+    data: PurchaseRequest,
+    tenant: dict = Depends(fuel_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_fuel_supervisor),
+):
+    now = utc_now()
+    values = {**data.model_dump(exclude_unset=True), "savings_type": "none"}
+    row = action_service.create_action(db, tenant, SimpleNamespace(model_dump=lambda exclude_unset=True: values), current_user, now)
+    _audit(db, current_user, "CREATE_FUEL_PURCHASE_REQUEST", "FUEL_ACTION", row.id, row.title[:120], f"Purchase request · due {row.due_date or '—'}")
+    return action_service.detail(db, tenant, row, now, current_user)

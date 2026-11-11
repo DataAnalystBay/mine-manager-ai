@@ -33,9 +33,16 @@ export const AuthProvider = ({ children }) => {
                             ...currentUser,
                         });
                     }
-                } catch {
-                    localStorage.removeItem("access_token");
-                    localStorage.removeItem("user");
+                } catch (error) {
+                    if (error?.response) {
+                        localStorage.removeItem("access_token");
+                        localStorage.removeItem("user");
+                    } else if (active) {
+                        // No signal: the server did not refuse the session,
+                        // so keep it. The Fuel phone screens work offline.
+                        setSessionId(dashboardCache.resetSession());
+                        setUser(JSON.parse(userInfo));
+                    }
                 }
 
             }

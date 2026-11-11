@@ -7,10 +7,14 @@ import FillCheckMessage from "../FillCheckMessage";
 import useFillCheck, { buildFillPayload } from "../useFillCheck";
 import useFuelText from "../useFuelText";
 import PhoneHeader from "./PhoneHeader";
+import { phoneUserKey, readCache, rememberFill } from "./fuelCache";
+import { enqueue, newClientRef, offlineCheck } from "./offlineQueue";
 
 /*
  * Target Design M1 (new fill) with the M2 checks inline:
  * warning = can save, a supervisor reviews; blocked = cannot save.
+ * Without signal the fill is saved on the phone and sent later; the
+ * checks then run on the phone from the last data it had.
  */
 
 const RECENT_KEY = "mma_fuel_recent_units";
@@ -37,8 +41,9 @@ function remember(unitId, tankId) {
 
 function PhoneNewFill() {
   const { t, n, errorText } = useFuelText();
-  const { online } = useOutletContext();
+  const { online, queue = [] } = useOutletContext();
   const { user } = useAuth();
+  const userId = phoneUserKey(user);
   const navigate = useNavigate();
 
   const [equipment, setEquipment] = useState([]);
@@ -57,22 +62,33 @@ function PhoneNewFill() {
   const [saveError, setSaveError] = useState(null);
 
   useEffect(() => {
+    const apply = (units, tankRows, settings) => {
+      setEquipment(units);
+      setTanks(tankRows);
+      setPinRequired(Boolean(settings?.operator_pin_required));
+      let lastTank = null;
+      try {
+        lastTank = localStorage.getItem(TANK_KEY);
+      } catch {
+        lastTank = null;
+      }
+      const preferred = tankRows.find((tank) => String(tank.id) === lastTank) || tankRows[0];
+      setTankId(preferred ? String(preferred.id) : "");
+    };
+    // Offline (or the request fails): use what the phone kept.
+    const fromCache = (error) => {
+      const cached = readCache(userId);
+      if (cached?.equipment) apply(cached.equipment, cached.tanks || [], cached.settings);
+      else setLoadError(error || { fuelCode: "network" });
+    };
+    if (!navigator.onLine) {
+      fromCache(null);
+      return;
+    }
     Promise.all([listEquipment({ active_only: true }), listTanks({ active_only: true }), getSettings()])
-      .then(([units, tankRows, settings]) => {
-        setEquipment(units);
-        setTanks(tankRows);
-        setPinRequired(Boolean(settings.operator_pin_required));
-        let lastTank = null;
-        try {
-          lastTank = localStorage.getItem(TANK_KEY);
-        } catch {
-          lastTank = null;
-        }
-        const preferred = tankRows.find((tank) => String(tank.id) === lastTank) || tankRows[0];
-        setTankId(preferred ? String(preferred.id) : "");
-      })
-      .catch(setLoadError);
-  }, []);
+      .then(([units, tankRows, settings]) => apply(units, tankRows, settings))
+      .catch(fromCache);
+  }, [userId]);
 
   const unit = useMemo(() => equipment.find((e) => e.id === unitId) || null, [equipment, unitId]);
 
@@ -88,31 +104,69 @@ function PhoneNewFill() {
     return [...recentUnits, ...rest].slice(0, 6);
   }, [equipment, search]);
 
-  const { check, checking, error } = useFillCheck({
+  const live = useFillCheck({
     equipment: unit,
     tankId,
     litres,
     meter,
     meterBroken,
+    enabled: online,
   });
+  const localCheck = useMemo(() => {
+    if (online || !unit || !tankId || !(Number(litres) > 0)) return null;
+    const cached = readCache(userId);
+    return offlineCheck({
+      unit,
+      litres,
+      meter,
+      meterBroken,
+      lastFill: cached?.lastFills?.[unit.id] || null,
+      queued: queue,
+      duplicateMinutes: Number(cached?.settings?.duplicate_window_min) || 10,
+    });
+  }, [online, unit, tankId, litres, meter, meterBroken, queue, userId]);
+  const check = online ? live.check : localCheck;
+  const checking = online ? live.checking : false;
+  const error = online ? live.error : null;
 
   const blocked = Boolean(check?.blocked);
   const warned = Boolean(check?.flags?.length);
   const meterFlag = check?.flags?.some((flag) => flag === "meter_not_moving" || flag === "meter_backwards");
   const showBroken = meterBroken || meterFlag || check?.block_code === "meter_required";
-  const canSave = online && unit && tankId && Number(litres) > 0 && !blocked && !saving && (!pinRequired || operator.trim());
+  const canSave = unit && tankId && Number(litres) > 0 && !blocked && !saving && (!pinRequired || operator.trim());
 
   const save = async (event) => {
     event.preventDefault();
     if (!canSave) return;
     setSaving(true);
     setSaveError(null);
+    const savedAt = new Date().toISOString();
+    const body = {
+      ...buildFillPayload({ equipment: unit, tankId, litres, meter, meterBroken }),
+      operator_ref: operator.trim() || null,
+      source: "phone",
+      // The same id on every retry: the server keeps the fill once.
+      client_ref: newClientRef(),
+      recorded_at: savedAt,
+    };
+    const queueIt = () => {
+      // Queued fills carry the phone's time; sent ones use the server's.
+      if (!enqueue(userId, { ...body, occurred_at: savedAt })) {
+        setSaveError(t("off.noCache"));
+        setSaving(false);
+        return;
+      }
+      rememberFill(userId, { ...body, occurred_at: savedAt });
+      remember(unit.id, tankId);
+      navigate("/app/fuel/phone/today", { state: { saved: t("off.queued") } });
+    };
+    if (!online) {
+      queueIt();
+      return;
+    }
     try {
-      const result = await createFill({
-        ...buildFillPayload({ equipment: unit, tankId, litres, meter, meterBroken }),
-        operator_ref: operator.trim() || null,
-        source: "phone",
-      });
+      const result = await createFill(body);
+      rememberFill(userId, body);
       remember(unit.id, tankId);
       navigate("/app/fuel/phone/today", {
         state: {
@@ -123,6 +177,11 @@ function PhoneNewFill() {
         },
       });
     } catch (err) {
+      // The signal dropped mid-send: keep the fill on the phone.
+      if (!err?.response) {
+        queueIt();
+        return;
+      }
       setSaveError(errorText(err));
       setSaving(false);
     }
@@ -238,7 +297,7 @@ function PhoneNewFill() {
 
         <FillCheckMessage check={check} checking={checking} error={error} equipment={unit} />
         {saveError ? <div role="alert" className="fuel-alert is-red"><span>{saveError}</span></div> : null}
-        {!online ? <div role="alert" className="fuel-alert is-orange"><span>{t("fill.onlineOnly")}</span></div> : null}
+        {!online ? <div role="status" className="fuel-alert is-orange"><span>{t("off.savedOffline")}{check?.offline ? ` ${t("off.offlineCheck")}` : ""}</span></div> : null}
 
         <button type="submit" className={`fuel-phone__save${warned && !blocked ? " is-warn" : ""}`} disabled={!canSave}>
           {saving

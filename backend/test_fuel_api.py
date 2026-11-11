@@ -53,6 +53,10 @@ TABLES = (
     "fuel_prices",
     "fuel_settings",
     "fuel_transactions",
+    "fuel_telematics_readings",
+    "fuel_feed_keys",
+    "fuel_feed_events",
+    "fuel_connectors",
     "fuel_transaction_revisions",
     "fuel_tank_dips",
     "fuel_shift_closes",
@@ -489,6 +493,121 @@ class FuelApiContractTests(unittest.TestCase):
         self.assertEqual((settings.json()["email_morning_time"], settings.json()["email_roles"]), ("07:15", ["Mine Manager"]))
         self.assertEqual(client.put("/api/fuel/email-settings", json={"email_morning_time": "25:00"}).status_code, 422)
         self.assertEqual(client.put("/api/fuel/email-settings", json={"email_roles": ["Boss"]}).status_code, 422)
+
+    def test_phase5_planning_feed_and_connectors(self):
+        import httpx
+        from cryptography.fernet import Fernet
+
+        from app.services.fuel import connector_service, feed_service
+
+        client = self.client
+        self.as_user("Administrator", 1, name="Admin")
+        truck = client.post("/api/equipment", json={"code": "P5-01", "equipment_class": "haul_truck", "fuel_tank_l": 450})
+        self.assertEqual(truck.status_code, 201, truck.text)
+        tank = client.post("/api/fuel/tanks", json={"code": "P5-TANK", "kind": "storage", "capacity_l": 60000})
+        self.assertEqual(tank.status_code, 201, tank.text)
+        settings = client.put("/api/fuel/settings", json={
+            "safety_stock_l": 5000, "supplier_lead_days": 3, "order_size_l": 20000, "default_supplier": "Supplier A",
+        })
+        self.assertEqual(settings.status_code, 200, settings.text)
+        self.assertEqual((settings.json()["supplier_lead_days"], settings.json()["default_supplier"]), (3, "Supplier A"))
+
+        # --- planning ------------------------------------------------
+        planning = client.get("/api/fuel/planning")
+        self.assertEqual(planning.status_code, 200, planning.text)
+        self.assertEqual((planning.json()["reorder"]["lead_days"], planning.json()["reorder"]["order_size_l"]), (3, 20000.0))
+        self.as_user("Fuel Attendant", 61)
+        self.assertEqual(client.get("/api/fuel/planning").status_code, 403)
+        self.as_user("Viewer", 62)
+        self.assertEqual(client.get("/api/fuel/planning").status_code, 200)
+        request = {"title": "Order 20,000 L diesel · Supplier A", "owner_team": "Procurement", "due_date": "2026-11-20"}
+        self.assertEqual(client.post("/api/fuel/planning/purchase-request", json=request).status_code, 403)
+        self.as_user("Superintendent", 63, name="С.Бат")
+        created = client.post("/api/fuel/planning/purchase-request", json=request)
+        self.assertEqual(created.status_code, 201, created.text)
+        board = client.get("/api/fuel/actions").json()["items"]
+        action = next(item for item in board if item["id"] == created.json()["id"])
+        self.assertEqual((action["title"], action["owner_team"], action["savings_type"]),
+                         ("Order 20,000 L diesel · Supplier A", "Procurement", "none"))
+
+        # --- who manages the feed ------------------------------------
+        self.assertEqual(client.get("/api/fuel/feed-events").status_code, 403)
+        self.as_user("Mine Manager", 64)
+        self.assertEqual(client.get("/api/fuel/feed-events").status_code, 200)
+        self.assertEqual(client.get("/api/fuel/feed-keys").status_code, 403)
+        self.assertEqual(client.post("/api/fuel/feed-keys", json={"name": "x"}).status_code, 403)
+        self.assertEqual(client.get("/api/fuel/connectors/wialon").status_code, 403)
+
+        self.as_user("Administrator", 1, name="Admin")
+        made = client.post("/api/fuel/feed-keys", json={"name": "Dispenser bridge"})
+        self.assertEqual(made.status_code, 201, made.text)
+        raw_key = made.json()["key"]
+        listed = client.get("/api/fuel/feed-keys").json()
+        self.assertTrue(listed and all("key" not in row and "key_hash" not in row for row in listed))
+
+        # --- pushes --------------------------------------------------
+        fills = [
+            {"external_id": "p5-1", "unit": "P5-01", "tank": "P5-TANK", "litres": 300, "hour_meter": 1200, "time": "2026-11-01T02:00:00Z"},
+            {"external_id": "p5-2", "unit": "NOPE-9", "tank": "P5-TANK", "litres": 100, "hour_meter": 5, "time": "2026-11-01T03:00:00Z"},
+        ]
+        self.assertEqual(client.post("/api/fuel/feed/v1/fills", json=fills).status_code, 401)
+        self.assertEqual(client.post("/api/fuel/feed/v1/fills", json=fills, headers={"X-Fuel-Key": "fmk_wrong"}).status_code, 401)
+        pushed = client.post("/api/fuel/feed/v1/fills", json=fills, headers={"X-Fuel-Key": raw_key})
+        self.assertEqual(pushed.status_code, 200, pushed.text)
+        self.assertEqual((pushed.json()["accepted"], pushed.json()["rejected"]), (1, 1))
+        self.assertEqual(pushed.json()["items"][1]["reason"], "unit_unknown")
+        again = client.post("/api/fuel/feed/v1/fills", json=fills[:1], headers={"X-Fuel-Key": raw_key})
+        self.assertEqual(again.json()["duplicate"], 1)
+
+        levels = client.post("/api/fuel/feed/v1/tank-levels", content="external_id,tank,litres,time\ng-1,P5-TANK,30000,2026-11-01T04:00:00Z\n",
+                             headers={"X-Fuel-Key": raw_key, "Content-Type": "text/csv"})
+        self.assertEqual(levels.json()["accepted"], 1, levels.text)
+        readings = client.post("/api/fuel/feed/v1/telematics", headers={"X-Fuel-Key": raw_key},
+                               json={"items": [{"external_id": "t-1", "unit": "P5-01", "engine_hours": 1201, "time": "2026-11-01T02:05:00Z"}]})
+        self.assertEqual(readings.json()["accepted"], 1, readings.text)
+        too_many = client.post("/api/fuel/feed/v1/telematics", headers={"X-Fuel-Key": raw_key},
+                               json=[{"external_id": str(i)} for i in range(1001)])
+        self.assertEqual(too_many.status_code, 413)
+
+        events = client.get("/api/fuel/feed-events").json()
+        self.assertTrue({"fill", "tank_level", "telematics"} <= {e["kind"] for e in events})
+        self.assertEqual(client.get("/api/fuel/feed-keys").json()[0]["last_used_at"] is not None, True)
+
+        revoked = client.post(f"/api/fuel/feed-keys/{made.json()['id']}/revoke")
+        self.assertIsNotNone(revoked.json()["revoked_at"])
+        self.assertEqual(client.post("/api/fuel/feed/v1/fills", json=fills, headers={"X-Fuel-Key": raw_key}).status_code, 401)
+
+        # A key for a site without Fuel Management is refused.
+        with self.Session() as db:
+            _, other_key = feed_service.create_key(db, TENANTS[2], "Other site", make_user("Administrator", 21, 2))
+        self.assertEqual(client.post("/api/fuel/feed/v1/fills", json=fills, headers={"X-Fuel-Key": other_key}).status_code, 403)
+
+        # --- Wialon ---------------------------------------------------
+        with patch.dict(os.environ, {"FUEL_CONNECTOR_KEY": ""}):
+            self.assertFalse(client.get("/api/fuel/connectors/wialon").json()["key_configured"])
+            refused = client.put("/api/fuel/connectors/wialon", json={"host": "hst-api.wialon.com", "token": "t" * 72})
+            self.assertEqual(refused.json()["detail"]["code"], "connector_key_missing")
+
+        def wialon(request):
+            svc = request.content.decode()
+            if "token%2Flogin" in svc:
+                return httpx.Response(200, json={"eid": "sid-1"})
+            if "core%2Fsearch_items" in svc:
+                return httpx.Response(200, json={"items": [{"nm": "P5-01", "id": 7, "cneh": 1210, "cnm": 0, "pos": {"t": 1793000000}}]})
+            return httpx.Response(200, json={"error": 0})
+
+        real_client = httpx.Client
+        with patch.dict(os.environ, {"FUEL_CONNECTOR_KEY": Fernet.generate_key().decode()}):
+            saved = client.put("/api/fuel/connectors/wialon", json={"host": "hst-api.wialon.com", "token": "t" * 72})
+            self.assertEqual(saved.status_code, 200, saved.text)
+            self.assertTrue(saved.json()["token_set"])
+            self.assertNotIn("t" * 72, saved.text)
+            with patch.object(connector_service.httpx, "Client",
+                              side_effect=lambda **kw: real_client(transport=httpx.MockTransport(wialon))):
+                tested = client.post("/api/fuel/connectors/wialon/test")
+            self.assertEqual(tested.status_code, 200, tested.text)
+            self.assertEqual((tested.json()["units"], tested.json()["matched"]), (1, 0))  # no telematics ref set yet
+            self.assertEqual(client.get("/api/fuel/connectors/wialon").json()["status"], "ok")
 
     def test_unlicensed_site_and_viewer_are_refused(self):
         self.as_user("Administrator", 21, company_id=2)

@@ -35,7 +35,7 @@ from app.auth.dependencies import (
 )
 from app.models.equipment import Equipment
 from app.models.fuel import FuelAnomaly, FuelSettings, FuelTankDip, FuelTransaction
-from app.services.fuel import consumption, explanations, reconciliation
+from app.services.fuel import consumption, explanations, reconciliation, telematics
 from app.services.fuel.common import as_utc, local_date, local_day_bounds, site_zone, user_name
 from app.services.fuel.setup_service import get_settings, list_tanks, price_on
 
@@ -295,12 +295,15 @@ def _duplicates(db, tenant, start, settings, zone, equipment) -> list[Candidate]
     return out
 
 
-def _meter_problems(start, zone, equipment, fills) -> list[Candidate]:
+def _meter_problems(start, zone, equipment, fills, engine=None) -> list[Candidate]:
     out = []
+    engine = engine or {}
     for unit_id, unit_fills in fills.items():
         unit = equipment[unit_id]
         recent = [f for f in unit_fills if f.at >= start]
-        for run in _runs(recent, lambda f: any(flag in f.flags for flag in METER_FLAGS)):
+        engine_hours = engine.get(unit_id, []) if unit.usage_meter != "km" else []
+        runs = _runs(recent, lambda f: any(flag in f.flags for flag in METER_FLAGS))
+        for run in runs:
             counts = {flag: sum(1 for f in run if flag in f.flags) for flag in METER_FLAGS}
             dominant = max(counts, key=counts.get)
             readings = [f.meter for f in run if f.meter is not None]
@@ -326,11 +329,47 @@ def _meter_problems(start, zone, equipment, fills) -> list[Candidate]:
                     "last_day": local_date(run[-1].at, zone),
                     "readings": readings[-10:],
                     "fill_ids": [f.id for f in run][:60],
+                    # Engine hours from telematics over the same days, when connected.
+                    "telematics_hours": telematics.between(engine_hours, run[0].at, run[-1].at),
                 },
                 est_litres=None,
                 rule="meter_flags",
                 first_day=local_date(run[0].at, zone),
                 last_day=local_date(run[-1].at, zone),
+            ))
+        # Meter readings that drift from the engine-hours counter.
+        compared = telematics.compare([f for f in recent if f.meter is not None], engine_hours) if engine_hours and not runs else None
+        if compared and compared["mismatch"]:
+            meters = [f.meter for f in recent if f.meter is not None]
+            out.append(Candidate(
+                kind="meter_problem",
+                key=f"meter_problem:{unit_id}:telematics",
+                severity="medium",
+                subject_type="equipment",
+                subject_id=unit_id,
+                subject_code=unit.code,
+                params={
+                    "code": unit.code,
+                    "flag": "telematics_mismatch",
+                    "since": local_date(compared["from"], zone),
+                    "fills": compared["fills"],
+                    "reading": meters[-1] if meters else None,
+                },
+                evidence={
+                    "backwards": 0,
+                    "not_moving": 0,
+                    "broken": 0,
+                    "since": local_date(compared["from"], zone),
+                    "last_day": local_date(compared["to"], zone),
+                    "readings": meters[-10:],
+                    "fill_ids": [f.id for f in recent if f.meter is not None][:60],
+                    "meter_hours": compared["meter_hours"],
+                    "telematics_hours": compared["telematics_hours"],
+                    "diff_pct": compared["diff_pct"],
+                },
+                est_litres=None,
+                rule="telematics_mismatch",
+                first_day=local_date(compared["from"], zone),
             ))
     return out
 
@@ -478,7 +517,7 @@ def candidates(db: Session, tenant: dict, now: datetime, days: int = WINDOW_DAYS
         lambda: _stock_variance(db, tenant, now, days),
         lambda: _lph(db, tenant, now, days, settings, zone, equipment, fills, baselines),
         lambda: _duplicates(db, tenant, start, settings, zone, equipment),
-        lambda: _meter_problems(start, zone, equipment, fills),
+        lambda: _meter_problems(start, zone, equipment, fills, telematics.load_hours(db, tenant, start, end)),
         lambda: _deliveries(db, tenant, start, settings, zone),
         lambda: _late_entries(db, tenant, start, zone),
         lambda: _missing_dips(db, tenant, now, days, zone),

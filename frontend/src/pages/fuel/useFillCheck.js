@@ -26,8 +26,9 @@ export function buildFillPayload({ equipment, tankId, litres, meter, meterBroken
   return payload;
 }
 
-export default function useFillCheck({ equipment, tankId, litres, meter, meterBroken, occurredAt }) {
-  const ready = Boolean(equipment && tankId && litres !== "" && Number(litres) > 0);
+export default function useFillCheck({ equipment, tankId, litres, meter, meterBroken, occurredAt, enabled = true }) {
+  // Offline (enabled = false) the phone runs its own checks instead.
+  const ready = Boolean(enabled && equipment && tankId && litres !== "" && Number(litres) > 0);
 
   // The result is stored with the inputs it belongs to, so a stale
   // answer is never shown for newer inputs.

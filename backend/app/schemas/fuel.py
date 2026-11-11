@@ -85,6 +85,11 @@ class SettingsResponse(BaseModel):
     operator_pin_required: bool
     timezone: str
     delivery_tolerance_pct: float = 0.5
+    # Phase 5: reorder planning (board 09)
+    safety_stock_l: Optional[float] = None
+    supplier_lead_days: int = 2
+    order_size_l: float = 18000
+    default_supplier: Optional[str] = None
 
 
 class SettingsUpdate(BaseModel):
@@ -96,6 +101,10 @@ class SettingsUpdate(BaseModel):
     savings_min_days_after: Optional[int] = Field(default=None, ge=1, le=90)
     operator_pin_required: Optional[bool] = None
     delivery_tolerance_pct: Optional[float] = Field(default=None, gt=0, le=10)
+    safety_stock_l: Optional[float] = Field(default=None, ge=0, le=10_000_000)
+    supplier_lead_days: Optional[int] = Field(default=None, ge=0, le=60)
+    order_size_l: Optional[float] = Field(default=None, gt=0, le=10_000_000)
+    default_supplier: Optional[str] = Field(default=None, max_length=120)
 
 
 # ------------------------------------------------------------
@@ -116,6 +125,10 @@ class FillCreate(FillCheckRequest):
     operator_ref: Optional[str] = Field(default=None, max_length=120)
     note: Optional[str] = Field(default=None, max_length=2000)
     source: EntrySource = "web"
+    # Phase 5 (offline phone queue): id made on the phone, and when Save
+    # was pressed there.
+    client_ref: Optional[str] = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
+    recorded_at: Optional[datetime] = None
 
 
 class PreviousFill(BaseModel):
@@ -134,6 +147,8 @@ class FillCheckResponse(BaseModel):
     baseline: Optional[float] = None
     rate_unit: str
     previous: Optional[PreviousFill] = None
+    # Phase 5: true when an offline fill had already been received.
+    duplicate_of_queue: bool = False
 
 
 class TransactionResponse(BaseModel):

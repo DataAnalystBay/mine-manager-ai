@@ -98,6 +98,7 @@ import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
 import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
 import SummarizeOutlinedIcon from "@mui/icons-material/SummarizeOutlined";
+import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
 
 import KeyboardArrowDownIcon
@@ -122,7 +123,7 @@ import {
 
 /*
  * Fuel Management navigation (Target Design canvas v17), in three
- * groups: Operate (01–03), Analyse & act (04–06, 12), Data & setup (07–08).
+ * groups: Operate (01–03), Analyse & act (04–06, 12), Data & setup (07–09).
  * Only pages that exist are listed; later phases add the rest.
  */
 const fuelNavItems = [
@@ -169,6 +170,11 @@ const fuelNavItems = [
     path: "/app/fuel/import",
     icon: UploadFileOutlinedIcon,
     sectionKey: "fuel.nav.dataSetup",
+  },
+  {
+    labelKey: "fuel.nav.planning",
+    path: "/app/fuel/planning",
+    icon: EventNoteOutlinedIcon,
   },
   {
     labelKey: "fuel.nav.setup",

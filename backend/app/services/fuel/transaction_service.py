@@ -11,6 +11,7 @@ from typing import Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.equipment import Equipment
@@ -88,6 +89,7 @@ def _run_check(
     meter_broken: bool,
     now: datetime,
     exclude_id: Optional[int] = None,
+    recorded_at: Optional[datetime] = None,
 ):
     settings = get_settings(db, tenant)
     meter_col = _meter_column(equipment)
@@ -154,6 +156,7 @@ def _run_check(
             late_entry_hours=int(settings.late_entry_hours),
         ),
         now=now,
+        recorded_at=recorded_at,
     )
 
     previous_out = None
@@ -227,10 +230,40 @@ def _blocked(code: str) -> HTTPException:
 # Create
 # ------------------------------------------------------------
 
+def _queued_check(db: Session, row: FuelTransaction) -> dict:
+    """The check result for a fill the phone had already sent."""
+
+    unit = db.query(Equipment).filter(Equipment.id == row.equipment_id).first()
+    per_km = bool(unit is not None and unit.usage_meter == "km")
+    return {
+        "blocked": False,
+        "block_code": None,
+        "flags": list(row.flags or []),
+        "status": row.status,
+        "rate_unit": "l_per_100km" if per_km else "l_per_h",
+        "previous": None,
+        "duplicate_of_queue": True,
+    }
+
+
+def find_by_client_ref(db: Session, tenant: dict, client_ref: Optional[str]) -> Optional[FuelTransaction]:
+    if not client_ref:
+        return None
+    return _scoped(db, tenant).filter(FuelTransaction.client_ref == client_ref).first()
+
+
 def create_fill(db: Session, tenant: dict, data: FillCreate, user, now: datetime):
+    """Save a fill. A phone resending an offline fill (same client_ref)
+    gets the record already saved back instead of a second one."""
+
+    existing = find_by_client_ref(db, tenant, data.client_ref)
+    if existing is not None:
+        return existing, _queued_check(db, existing)
+
     equipment = _active_equipment(db, tenant, data.equipment_id)
     tank = _active_tank(db, tenant, data.tank_id)
     occurred_at = _resolve_occurred_at(db, tenant, data.occurred_at, now)
+    recorded_at = as_utc(data.recorded_at) if data.recorded_at else None
 
     result, previous = _run_check(
         db,
@@ -242,6 +275,7 @@ def create_fill(db: Session, tenant: dict, data: FillCreate, user, now: datetime
         odometer=data.odometer,
         meter_broken=data.meter_broken,
         now=now,
+        recorded_at=recorded_at,
     )
 
     if result.blocked:
@@ -266,9 +300,18 @@ def create_fill(db: Session, tenant: dict, data: FillCreate, user, now: datetime
         source=data.source,
         status=result.status,
         flags=list(result.flags),
+        client_ref=data.client_ref or None,
+        recorded_at=recorded_at,
     )
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:  # the same offline fill arriving twice at once
+        db.rollback()
+        existing = find_by_client_ref(db, tenant, data.client_ref)
+        if existing is None:
+            raise
+        return existing, _queued_check(db, existing)
     db.refresh(row)
 
     check = result.as_dict()

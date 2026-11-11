@@ -58,7 +58,7 @@ CAUSES: dict[str, list[tuple[str, Callable[[dict], str], str]]] = {
         ("two_real_fills", lambda ev: LESS if ev.get("same_meter") else POSSIBLE, "check_totalizer"),
     ],
     "meter_problem": [
-        ("meter_faulty", lambda ev: MORE if ev.get("not_moving", 0) >= 2 or ev.get("broken", 0) >= 1 else POSSIBLE, "read_meter_on_unit"),
+        ("meter_faulty", lambda ev: MORE if ev.get("not_moving", 0) >= 2 or ev.get("broken", 0) >= 1 or abs(ev.get("diff_pct") or 0) > 10 else POSSIBLE, "read_meter_on_unit"),
         ("typing_error", lambda ev: MORE if ev.get("backwards", 0) == 1 and ev.get("not_moving", 0) == 0 else POSSIBLE, "compare_meter_log"),
         ("meter_replaced", lambda ev: POSSIBLE if ev.get("backwards", 0) else LESS, "check_maintenance_log"),
     ],

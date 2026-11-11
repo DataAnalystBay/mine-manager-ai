@@ -14,6 +14,9 @@ from app.models.module_license import MineModule
 from app.models.equipment import Equipment
 from app.models.fuel import (
     FuelAction,
+    FuelConnector,
+    FuelFeedEvent,
+    FuelFeedKey,
     FuelAnomaly,
     FuelEmailLog,
     FuelImportAlias,
@@ -26,12 +29,17 @@ from app.models.fuel import (
     FuelTankCalibration,
     FuelTankDip,
     FuelTransaction,
+    FuelTelematicsReading,
     FuelTransactionRevision,
 )
 
 
 __all__ = [
     "FuelAction",
+    "FuelConnector",
+    "FuelFeedEvent",
+    "FuelFeedKey",
+    "FuelTelematicsReading",
     "FuelAnomaly",
     "FuelEmailLog",
     "FuelImportAlias",

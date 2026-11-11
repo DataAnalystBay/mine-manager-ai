@@ -121,6 +121,7 @@ def check_fill(
     nearby: list[PriorFill],
     rules: FillRules,
     now: datetime,
+    recorded_at: Optional[datetime] = None,
 ) -> FillCheck:
     """
     Run every fill rule.
@@ -190,8 +191,13 @@ def check_fill(
             else:
                 result.rate_since_last = (litres / delta).quantize(Decimal("0.1"))
 
-    # --- Late entry.
-    if now - fill.occurred_at > timedelta(hours=rules.late_entry_hours):
+    # --- Late entry. A fill saved on the phone while offline counts from
+    # the moment it was saved there (recorded_at), not from when it reached
+    # the server — if that moment is plausible.
+    entered = now
+    if recorded_at is not None and fill.occurred_at - FUTURE_GRACE <= recorded_at <= now + FUTURE_GRACE:
+        entered = recorded_at
+    if entered - fill.occurred_at > timedelta(hours=rules.late_entry_hours):
         result.flags.append(FLAG_LATE_ENTRY)
 
     return result

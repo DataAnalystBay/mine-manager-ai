@@ -219,6 +219,12 @@ class FuelSettings(_Timestamps, Base):
     email_roles = Column(JSON, nullable=True)
     report_language = Column(String(5), nullable=False, default="mn")
 
+    # Phase 5: reorder planning (board 09).
+    safety_stock_l = Column(Numeric(12, 1), nullable=True)
+    supplier_lead_days = Column(Integer, nullable=False, default=2)
+    order_size_l = Column(Numeric(12, 1), nullable=False, default=18000)
+    default_supplier = Column(String(120), nullable=True)
+
 
 class FuelTransaction(_Timestamps, Base):
     """
@@ -241,6 +247,8 @@ class FuelTransaction(_Timestamps, Base):
             "ix_fuel_transactions_equipment_time",
             "equipment_id", "occurred_at",
         ),
+        # Phase 5: a fill saved offline is sent once, whatever the retries.
+        UniqueConstraint("company_id", "mine_id", "client_ref", name="uq_fuel_transactions_client_ref"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -317,6 +325,11 @@ class FuelTransaction(_Timestamps, Base):
     source = Column(String(20), nullable=False, default="web")
 
     import_batch_id = Column(Integer, nullable=True)
+
+    # Phase 5: id made on the phone (offline queue) and the time the
+    # attendant pressed Save there; late entry is judged from that time.
+    client_ref = Column(String(64), nullable=True)
+    recorded_at = Column(DateTime(timezone=True), nullable=True)
 
     # validated | needs_review | corrected | void
     status = Column(String(20), nullable=False, default="validated")
@@ -789,3 +802,96 @@ class FuelEmailLog(Base):
     error = Column(String(500), nullable=True)
     sent_by_name = Column(String(255), nullable=True)
     sent_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class FuelFeedKey(Base):
+    """A key a dispenser controller, tank gauge or bridge uses to push data.
+
+    Only a SHA-256 hash is stored; the key itself is shown once."""
+
+    __tablename__ = "fuel_feed_keys"
+
+    __table_args__ = (
+        UniqueConstraint("key_hash", name="uq_fuel_feed_keys_hash"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("company_settings.id", ondelete="RESTRICT"), nullable=False)
+    mine_id = Column(Integer, ForeignKey("mine_settings.id", ondelete="RESTRICT"), nullable=False)
+    name = Column(String(120), nullable=False)
+    key_prefix = Column(String(16), nullable=False)
+    key_hash = Column(String(64), nullable=False)
+    created_by_name = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class FuelFeedEvent(Base):
+    """One item received from a feed or connector; makes pushing twice safe."""
+
+    __tablename__ = "fuel_feed_events"
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "mine_id", "source", "kind", "external_id", name="uq_fuel_feed_events_external"),
+        Index("ix_fuel_feed_events_tenant_time", "company_id", "mine_id", "received_at"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("company_settings.id", ondelete="RESTRICT"), nullable=False)
+    mine_id = Column(Integer, ForeignKey("mine_settings.id", ondelete="RESTRICT"), nullable=False)
+    source = Column(String(60), nullable=False)        # feed key name or "wialon"
+    kind = Column(String(20), nullable=False)          # fill | tank_level | telematics
+    external_id = Column(String(120), nullable=False)
+    status = Column(String(20), nullable=False)        # accepted | rejected
+    reason = Column(String(200), nullable=True)
+    record_type = Column(String(20), nullable=True)    # transaction | dip | reading
+    record_id = Column(Integer, nullable=True)
+    payload = Column(JSON, nullable=True)
+    received_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class FuelTelematicsReading(Base):
+    """Engine hours, odometer and fuel level for a machine at a time."""
+
+    __tablename__ = "fuel_telematics_readings"
+
+    __table_args__ = (
+        Index("ix_fuel_telematics_unit_time", "company_id", "mine_id", "equipment_id", "at"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("company_settings.id", ondelete="RESTRICT"), nullable=False)
+    mine_id = Column(Integer, ForeignKey("mine_settings.id", ondelete="RESTRICT"), nullable=False)
+    equipment_id = Column(Integer, ForeignKey("equipment.id", ondelete="CASCADE"), nullable=False)
+    at = Column(DateTime(timezone=True), nullable=False)
+    engine_hours = Column(Numeric(12, 1), nullable=True)
+    odometer_km = Column(Numeric(12, 1), nullable=True)
+    fuel_level_l = Column(Numeric(12, 1), nullable=True)
+    source = Column(String(20), nullable=False)        # wialon | feed
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class FuelConnector(Base):
+    """A telematics connection for a mine (Wialon). The token is encrypted."""
+
+    __tablename__ = "fuel_connectors"
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "mine_id", "kind", name="uq_fuel_connectors_tenant_kind"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("company_settings.id", ondelete="RESTRICT"), nullable=False)
+    mine_id = Column(Integer, ForeignKey("mine_settings.id", ondelete="RESTRICT"), nullable=False)
+    kind = Column(String(20), nullable=False)          # wialon
+    host = Column(String(255), nullable=True)
+    match_by = Column(String(10), nullable=False, default="name")  # name | id
+    fuel_sensor = Column(String(120), nullable=True)
+    token_encrypted = Column(Text, nullable=True)
+    enabled = Column(Boolean, nullable=False, default=True)
+    status = Column(String(20), nullable=False, default="new")     # new | ok | error
+    last_sync_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(String(300), nullable=True)
+    updated_by_name = Column(String(255), nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())

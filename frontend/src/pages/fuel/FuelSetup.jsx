@@ -20,13 +20,16 @@ import {
 } from "../../api/fuelApi";
 import useAuth from "../../hooks/useAuth";
 import { isAdministratorRole, isFuelManager } from "../../utils/fuelRoles";
+import ConnectorsTab from "./ConnectorsTab";
 import EmailSettingsTab from "./EmailSettingsTab";
 import useFuelText from "./useFuelText";
 import "./fuel.css";
 
 /* Target Design board 08 — Fuel Setup. Changes are admin-only. */
 
-const TABS = ["equipment", "tanks", "prices", "rules", "email", "permissions"];
+const TABS = ["equipment", "tanks", "prices", "rules", "email", "connectors", "permissions"];
+// Mine Managers and above (connectors: the received-data log; set-up is admin-only).
+const MANAGER_TABS = ["email", "connectors"];
 const CLASSES = ["haul_truck", "excavator", "loader", "dozer", "light_vehicle", "other"];
 const TANK_KINDS = ["storage", "service", "bowser"];
 const RULE_FIELDS = [
@@ -596,7 +599,70 @@ function RulesTab({ isAdmin }) {
       ) : null}
     </form>
     <PlanCard isAdmin={isAdmin} />
+    <PlanningCard isAdmin={isAdmin} />
     </div>
+  );
+}
+
+function PlanningCard({ isAdmin }) {
+  const { t, errorText } = useFuelText();
+  const [form, setForm] = useState(null);
+  const [message, setMessage] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    getSettings()
+      .then((row) => setForm({
+        safety_stock_l: row.safety_stock_l ?? "",
+        supplier_lead_days: row.supplier_lead_days ?? 2,
+        order_size_l: row.order_size_l ?? 18000,
+        default_supplier: row.default_supplier || "",
+      }))
+      .catch((err) => setMessage({ kind: "error", text: errorText(err) }));
+  }, [errorText]);
+
+  if (!form) return <Message message={message} />;
+  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
+
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    try {
+      await updateSettings({
+        safety_stock_l: form.safety_stock_l === "" ? null : Number(form.safety_stock_l),
+        supplier_lead_days: Number(form.supplier_lead_days),
+        order_size_l: Number(form.order_size_l),
+        default_supplier: form.default_supplier.trim() || null,
+      });
+      setMessage({ kind: "ok", text: t("pl.card.saved") });
+    } catch (err) {
+      setMessage({ kind: "error", text: errorText(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form className="fuel-card" onSubmit={save} style={{ maxWidth: 720 }}>
+      <h2 className="fuel-section-title">{t("pl.card.title")}</h2>
+      <div className="fuel-form-grid">
+        <label className="fuel-field">{t("pl.card.safety")}
+          <input className="fuel-input" type="number" min="0" step="any" value={form.safety_stock_l} onChange={set("safety_stock_l")} disabled={!isAdmin} />
+        </label>
+        <label className="fuel-field">{t("pl.card.lead")}
+          <input className="fuel-input" type="number" min="0" max="60" step="1" required value={form.supplier_lead_days} onChange={set("supplier_lead_days")} disabled={!isAdmin} />
+        </label>
+        <label className="fuel-field">{t("pl.card.orderSize")}
+          <input className="fuel-input" type="number" min="1" step="any" required value={form.order_size_l} onChange={set("order_size_l")} disabled={!isAdmin} />
+        </label>
+        <label className="fuel-field">{t("pl.card.supplier")}
+          <input className="fuel-input" maxLength={120} value={form.default_supplier} onChange={set("default_supplier")} disabled={!isAdmin} />
+        </label>
+      </div>
+      <Message message={message} />
+      {isAdmin ? <div><button type="submit" className="fuel-btn is-primary" disabled={saving}>{saving ? t("common.saving") : t("pl.card.save")}</button></div> : null}
+    </form>
   );
 }
 
@@ -694,13 +760,6 @@ function PermissionsTab() {
     ["correct", "correctRoles"],
     ["setup", "setupRoles"],
   ];
-  const sources = [
-    ["manual", "on"],
-    ["excel", "on"],
-    ["wialon", "phase2"],
-    ["gauge", "phase2"],
-    ["dispenser", "phase2"],
-  ];
   return (
     <div className="fuel-grid">
       <div className="fuel-card">
@@ -714,17 +773,6 @@ function PermissionsTab() {
           </tbody>
         </table>
       </div>
-      <div className="fuel-card">
-        <h2 className="fuel-section-title">{t("setup.dataSources")}</h2>
-        {sources.map(([key, state]) => (
-          <div key={key} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, padding: "6px 0", borderBottom: "1px solid #eef2f7" }}>
-            <span>{t(`setup.sources.${key}`)}</span>
-            {state === "on"
-              ? <span className="fuel-pill is-green">{t("setup.on")}</span>
-              : <span className="fuel-pill is-gray">{t("common.comingPhase2")}</span>}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -737,7 +785,7 @@ function FuelSetup() {
   const isAdmin = isAdministratorRole(user?.role);
   const [params, setParams] = useSearchParams();
   // Reports & email is for Mine Managers and above.
-  const tabs = TABS.filter((key) => key !== "email" || isFuelManager(user?.role));
+  const tabs = TABS.filter((key) => !MANAGER_TABS.includes(key) || isFuelManager(user?.role));
   const tab = tabs.includes(params.get("tab")) ? params.get("tab") : "equipment";
 
   return (
@@ -777,6 +825,7 @@ function FuelSetup() {
         {tab === "prices" ? <PricesTab isAdmin={isAdmin} /> : null}
         {tab === "rules" ? <RulesTab isAdmin={isAdmin} /> : null}
         {tab === "email" ? <EmailSettingsTab isAdmin={isAdmin} /> : null}
+        {tab === "connectors" ? <ConnectorsTab isAdmin={isAdmin} /> : null}
         {tab === "permissions" ? <PermissionsTab /> : null}
       </section>
     </div>

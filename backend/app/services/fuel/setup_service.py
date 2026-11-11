@@ -50,6 +50,8 @@ SETTINGS_DEFAULTS = {
     "operator_pin_required": False,
     "timezone": "Asia/Ulaanbaatar",
     "delivery_tolerance_pct": Decimal("0.5"),
+    "supplier_lead_days": 2,
+    "order_size_l": Decimal("18000"),
 }
 
 
@@ -78,6 +80,10 @@ def get_settings(db: Session, tenant: dict) -> FuelSettings:
     )
 
 
+# Optional settings an admin may empty again; the rest keep their value.
+CLEARABLE_SETTINGS = {"safety_stock_l", "default_supplier"}
+
+
 def update_settings(db: Session, tenant: dict, data: SettingsUpdate) -> FuelSettings:
     row = _scoped(db, FuelSettings, tenant).first()
     if row is None:
@@ -89,7 +95,7 @@ def update_settings(db: Session, tenant: dict, data: SettingsUpdate) -> FuelSett
         db.add(row)
 
     for key, value in data.model_dump(exclude_unset=True).items():
-        if value is not None:
+        if value is not None or key in CLEARABLE_SETTINGS:
             setattr(row, key, value)
 
     db.commit()

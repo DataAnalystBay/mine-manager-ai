@@ -143,6 +143,13 @@ function Evidence({ a, t, n, day }) {
       <div style={facts}>
         <Fact label={t(`flags.${p.flag}`)} value={p.fills} text={t("anom.lines.meter", { fills: p.fills, since: day(p.since) })} />
         <Fact label={t("anom.facts.readings")} value={(ev.readings || []).slice(-4).map((r) => n(r, 1)).join(" · ") || "—"} />
+        {ev.telematics_hours !== null && ev.telematics_hours !== undefined ? (
+          <Fact
+            label={t("anom.facts.telematics")}
+            value={`${n(ev.telematics_hours, 0)} ${t("units.h")}`}
+            text={ev.meter_hours !== undefined ? t("anom.facts.telematicsText", { meter: n(ev.meter_hours, 0), pct: `${ev.diff_pct > 0 ? "+" : ""}${n(ev.diff_pct, 0)}` }) : null}
+          />
+        ) : null}
       </div>
     );
   }

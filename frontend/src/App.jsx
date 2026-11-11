@@ -110,6 +110,10 @@ const FuelReport = lazy(
   () => import("./pages/fuel/FuelReport")
 );
 
+const FuelPlanning = lazy(
+  () => import("./pages/fuel/FuelPlanning")
+);
+
 const FuelImport = lazy(
   () => import("./pages/fuel/FuelImport")
 );
@@ -519,6 +523,14 @@ function App() {
                 path="fuel/report"
                 element={
                   <FuelReport />
+                }
+              />
+
+
+              <Route
+                path="fuel/planning"
+                element={
+                  <FuelPlanning />
                 }
               />
 

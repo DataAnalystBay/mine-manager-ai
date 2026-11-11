@@ -212,3 +212,144 @@ test("every Phase 4 rule code from the backend has Mongolian and English text", 
   }
   assert.equal(fuelTranslations.MN.act.columns.measuring, "Үр дүнг хэмжиж буй");
 });
+
+/* Phase 5: offline fill queue --------------------------------------- */
+
+function memoryStorage() {
+  const data = new Map();
+  return {
+    getItem: (key) => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => data.set(key, String(value)),
+    removeItem: (key) => data.delete(key),
+  };
+}
+
+test("offline fills are sent in order, once, and a refused one is kept to fix", async () => {
+  const q = await import("../src/pages/fuel/phone/offlineQueue.js");
+  const storage = memoryStorage();
+  const now = new Date("2026-11-11T02:00:00Z");
+  const a = q.enqueue(7, { equipment_id: 1, tank_id: 1, litres: 300, hour_meter: 1000 }, { storage, now });
+  const b = q.enqueue(7, { equipment_id: 2, tank_id: 1, litres: 999, hour_meter: 50 }, { storage, now });
+  const c = q.enqueue(7, { equipment_id: 3, tank_id: 1, litres: 200, hour_meter: 70 }, { storage, now });
+  assert.equal(q.waitingCount(7, storage), 3);
+  assert.equal(a.body.recorded_at, now.toISOString());
+  assert.equal(a.body.occurred_at, now.toISOString());
+  assert.notEqual(a.client_ref, b.client_ref);
+
+  // The signal drops after the first send: the rest keep waiting.
+  const sent = [];
+  let calls = 0;
+  const flaky = async (body) => {
+    calls += 1;
+    if (calls === 2) throw Object.assign(new Error("offline"), { fuelCode: "network" });
+    sent.push(body.client_ref);
+  };
+  const first = await q.flush(7, flaky, { storage });
+  assert.deepEqual([first.sent, first.stopped], [1, true]);
+  assert.deepEqual(q.readQueue(7, storage).map((item) => item.client_ref), [b.client_ref, c.client_ref]);
+
+  // Back online: the server refuses one (over tank capacity), sends the other.
+  const server = async (body) => {
+    if (body.litres > 450) throw Object.assign(new Error("blocked"), { response: { status: 422 }, fuelCode: "over_tank_capacity" });
+    sent.push(body.client_ref);
+  };
+  const second = await q.flush(7, server, { storage });
+  assert.deepEqual([second.sent, second.check], [1, 1]);
+  const left = q.readQueue(7, storage);
+  assert.equal(left.length, 1);
+  assert.deepEqual([left[0].client_ref, left[0].status, left[0].reason], [b.client_ref, "check", "over_tank_capacity"]);
+  assert.deepEqual(sent, [a.client_ref, c.client_ref]);
+
+  // Fixed on the phone: waits again with the same id, so the server keeps it once.
+  q.updateItem(7, b.client_ref, { litres: 400 }, storage);
+  assert.equal(q.readQueue(7, storage)[0].status, "waiting");
+  await q.flush(7, server, { storage });
+  assert.equal(q.waitingCount(7, storage), 0);
+  assert.deepEqual(sent, [a.client_ref, c.client_ref, b.client_ref]);
+  assert.ok(q.readMeta(7, storage).lastSentAt);
+  assert.equal(q.waitingCount(8, storage), 0); // per user
+});
+
+test("the phone's own checks catch the common mistakes without signal", async () => {
+  const { offlineCheck } = await import("../src/pages/fuel/phone/offlineQueue.js");
+  const unit = { id: 1, fuel_tank_l: 450, usage_meter: "hours" };
+  const last = { at: "2026-11-10T22:00:00Z", litres: 320, meter: 1000 };
+  assert.equal(offlineCheck({ unit, litres: 500, meter: 1010, lastFill: last }).block_code, "over_tank_capacity");
+  assert.equal(offlineCheck({ unit, litres: 300, meter: "", lastFill: last }).block_code, "meter_required");
+  assert.deepEqual(offlineCheck({ unit, litres: 300, meter: 990, lastFill: last }).flags, ["meter_backwards"]);
+  assert.deepEqual(offlineCheck({ unit, litres: 300, meter: 1000, lastFill: last }).flags, ["meter_not_moving"]);
+  const ok = offlineCheck({ unit, litres: 320, meter: 1010, lastFill: last });
+  assert.deepEqual([ok.status, ok.rate_since_last, ok.meter_since_last], ["validated", 32, 10]);
+  const now = new Date("2026-11-11T02:00:00Z");
+  const queued = [{ body: { equipment_id: 1, litres: 320 }, recorded_at: "2026-11-11T01:55:00Z" }];
+  assert.deepEqual(offlineCheck({ unit, litres: 320, meter: 1010, lastFill: last, queued, now }).flags, ["possible_duplicate"]);
+});
+
+/* Phase 5: planning and connectors ---------------------------------- */
+
+test("Phase 5 pages are routed and linked", async () => {
+  const [app, sidebar, setup] = await Promise.all([
+    read("../src/App.jsx"),
+    read("../src/layout/Sidebar.jsx"),
+    read("../src/pages/fuel/FuelSetup.jsx"),
+  ]);
+  assert.match(app, /path=['"]fuel\/planning['"]/);
+  assert.match(sidebar, /path: "\/app\/fuel\/planning"/);
+  assert.match(setup, /"connectors"/);
+  assert.match(setup, /<ConnectorsTab/);
+  assert.doesNotMatch(setup, /setup\.dataSources/); // the placeholder list is gone
+});
+
+test("every Phase 5 rule code from the backend has Mongolian and English text", async () => {
+  const { fuelTranslations } = await import("../src/i18n/fuelTranslations.js");
+  const [connector, feed] = await Promise.all([
+    read("../../backend/app/services/fuel/connector_service.py"),
+    read("../../backend/app/services/fuel/feed_service.py"),
+  ]);
+  const errors = [...connector.matchAll(/_error\("([a-z_]+)"/g)].map((m) => m[1]);
+  const reasons = [...feed.matchAll(/ItemError\("([a-z_]+)"\)/g)].map((m) => m[1]);
+  assert.ok(new Set(errors).size >= 6, errors.join(","));
+  assert.ok(new Set(reasons).size >= 8, reasons.join(","));
+  for (const lang of ["EN", "MN"]) {
+    const text = fuelTranslations[lang];
+    for (const code of errors) assert.ok(text.errors[code], `${lang} ${code}`);
+    for (const code of reasons) assert.ok(text.con.events.reasons[code], `${lang} ${code}`);
+    for (const status of ["new", "ok", "error"]) assert.ok(text.con.wialon.statuses[status]);
+    assert.ok(text.flags.telematics_mismatch);
+    assert.ok(text.anom.titles.telematics_mismatch);
+    assert.equal(text.qualityP5.telematics.length, 2);
+  }
+});
+
+test("the feed key is shown once and the token never comes back", async () => {
+  const [router, connector] = await Promise.all([
+    read("../../backend/app/routers/fuel_feed.py"),
+    read("../../backend/app/services/fuel/connector_service.py"),
+  ]);
+  assert.match(router, /"key": raw/);
+  const serialize = connector.slice(connector.indexOf("def serialize("), connector.indexOf("# Wialon calls"));
+  assert.doesNotMatch(serialize, /"token_encrypted"|_decrypt/);
+});
+
+test("the phone compares a new reading with the last fill that had a meter", async () => {
+  const { lastFillsFrom } = await import("../src/pages/fuel/phone/fuelCache.js");
+  const last = lastFillsFrom([
+    { equipment_id: 1, occurred_at: "2026-11-11T04:00:00Z", litres: 120, hour_meter: null, meter_broken: false, status: "needs_review" },
+    { equipment_id: 1, occurred_at: "2026-11-10T04:00:00Z", litres: 300, hour_meter: 1000, meter_broken: false, status: "validated" },
+    { equipment_id: 1, occurred_at: "2026-11-09T04:00:00Z", litres: 290, hour_meter: 990, meter_broken: false, status: "validated" },
+    { equipment_id: 2, occurred_at: "2026-11-10T04:00:00Z", litres: 200, hour_meter: 700, meter_broken: true, status: "needs_review" },
+  ]);
+  assert.deepEqual(last, { 1: { at: "2026-11-10T04:00:00Z", litres: 300, meter: 1000 } });
+});
+
+test("a phone's queue keeps its owner from login through a restart without signal", async () => {
+  const { phoneUserKey } = await import("../src/pages/fuel/phone/fuelCache.js");
+  const atLogin = { email: "Ganaa@Example.test", role: "Fuel Attendant" }; // no id yet
+  const afterReload = { ...atLogin, id: 7 };
+  assert.equal(phoneUserKey(atLogin), phoneUserKey(afterReload));
+  const auth = await read("../src/context/AuthContext.jsx");
+  assert.match(auth, /if \(error\?\.response\)/); // only a refusal ends the session
+  for (const file of ["PhoneLayout", "PhoneNewFill", "PhoneToday"]) {
+    assert.match(await read(`../src/pages/fuel/phone/${file}.jsx`), /phoneUserKey\(user\)/);
+  }
+});

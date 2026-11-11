@@ -8,6 +8,7 @@
 import { fuelPhase2 } from "./fuelTranslationsPhase2.js";
 import { fuelPhase3 } from "./fuelTranslationsPhase3.js";
 import { fuelPhase4 } from "./fuelTranslationsPhase4.js";
+import { fuelPhase5 } from "./fuelTranslationsPhase5.js";
 
 export const fuelTranslations = {
   EN: {
@@ -726,7 +727,7 @@ export function fmt(template, values = {}) {
   );
 }
 
-/* Merge the Phase 2–4 strings into the same EN / MN trees. */
+/* Merge the Phase 2–5 strings into the same EN / MN trees. */
 function mergeInto(target, source) {
   Object.entries(source).forEach(([key, value]) => {
     if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -744,3 +745,5 @@ mergeInto(fuelTranslations.EN, fuelPhase3.EN);
 mergeInto(fuelTranslations.MN, fuelPhase3.MN);
 mergeInto(fuelTranslations.EN, fuelPhase4.EN);
 mergeInto(fuelTranslations.MN, fuelPhase4.MN);
+mergeInto(fuelTranslations.EN, fuelPhase5.EN);
+mergeInto(fuelTranslations.MN, fuelPhase5.MN);

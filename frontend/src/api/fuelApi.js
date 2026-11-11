@@ -293,3 +293,24 @@ export const getEmailSettings = () => data(client.get("/fuel/email-settings"));
 export const updateEmailSettings = (body) => data(client.put("/fuel/email-settings", body));
 
 export const getEmailLog = () => data(client.get("/fuel/email-log"));
+
+/* Phase 5: planning, connectors ---------------------------------- */
+
+export const getPlanning = (month) =>
+  data(client.get("/fuel/planning", { params: month ? { month } : {}, timeout: 60000 }));
+
+export const createPurchaseRequest = (body) => data(client.post("/fuel/planning/purchase-request", body));
+
+export const listFeedKeys = () => data(client.get("/fuel/feed-keys"));
+
+export const createFeedKey = (name) => data(client.post("/fuel/feed-keys", { name }));
+
+export const revokeFeedKey = (id) => data(client.post(`/fuel/feed-keys/${id}/revoke`));
+
+export const listFeedEvents = () => data(client.get("/fuel/feed-events"));
+
+export const getWialon = () => data(client.get("/fuel/connectors/wialon"));
+
+export const saveWialon = (body) => data(client.put("/fuel/connectors/wialon", body));
+
+export const testWialon = () => data(client.post("/fuel/connectors/wialon/test", {}, { timeout: 60000 }));

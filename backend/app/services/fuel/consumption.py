@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.models.equipment import Equipment
 from app.models.fuel import FuelTransaction
+from app.services.fuel import telematics
 from app.services.fuel.common import as_utc, local_date, local_day_bounds, site_zone
 from app.services.fuel.setup_service import get_settings, price_on
 
@@ -131,6 +132,8 @@ class UnitPeriod:
     fills: int
     reason: Optional[str] = None   # why there is no rate
     reason_since: Optional[datetime] = None
+    anchor_at: Optional[datetime] = None   # the readings behind `hours`
+    last_at: Optional[datetime] = None
 
 
 def unit_period(fills: list[Fill], start: datetime, end: datetime, per_km: bool = False) -> UnitPeriod:
@@ -170,6 +173,8 @@ def unit_period(fills: list[Fill], start: datetime, end: datetime, per_km: bool 
         hours=round(travelled, 1),
         rate_litres=round(rate_litres, 1),
         fills=len(inside),
+        anchor_at=anchor.at,
+        last_at=last.at,
     )
 
 
@@ -346,6 +351,8 @@ def consumption(
     baselines = class_baselines(fills, equipment, end)
     window = day_window(db, tenant)
     open_cases = open_cases or {}
+    # Engine hours over the same span as the meter (the anchor fill is usually within days).
+    engine = telematics.load_hours(db, tenant, start - timedelta(days=3), end)
 
     units = []
     class_counts: dict[str, dict] = {}
@@ -394,6 +401,8 @@ def consumption(
             "usage_meter": unit.usage_meter,
             "fills": period.fills,
             "hours": period.hours,
+            "telematics_hours": telematics.between(engine.get(unit_id, []), period.anchor_at, period.last_at)
+            if unit.usage_meter != "km" and period.hours else None,
             "litres": round(period.litres, 1),
             "litres_per_day": round(period.litres / days, 1),
             "rate": period.rate,

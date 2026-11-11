@@ -139,11 +139,39 @@ function DataQuality({ month, onMonth, t, raw, n, isMongolian }) {
                   </tr>
                 );
               })}
+              <TelematicsCheck telematics={data?.telematics} t={t} raw={raw} n={n} />
             </tbody>
           </table>
         </div>
       </div>
     </section>
+  );
+}
+
+// Hour meter at fills vs the telematics engine-hours counter (Phase 5).
+function TelematicsCheck({ telematics, t, raw, n }) {
+  const [name, looksFor] = raw("qualityP5.telematics") || [];
+  const connected = Boolean(telematics?.units_with_data);
+  const mismatch = telematics?.mismatch || [];
+  return (
+    <tr>
+      <td><strong>{name}</strong></td>
+      <td className="fuel-row-sub" style={{ fontSize: 12 }}>
+        {looksFor}
+        <div>
+          {connected ? t("qualityP5.compared", { n: telematics.units_compared, bad: mismatch.length }) : t("qualityP5.none")}
+        </div>
+        {mismatch.slice(0, 5).map((m) => (
+          <div key={m.equipment_id} style={{ color: "#9a3412" }}>
+            {t("qualityP5.row", { code: m.code, meter: n(m.meter_hours, 0), tele: n(m.telematics_hours, 0), pct: `${m.diff_pct > 0 ? "+" : ""}${n(m.diff_pct, 0)}` })}
+          </div>
+        ))}
+      </td>
+      <td className="is-num">
+        {connected ? <span className={`fuel-pill ${mismatch.length ? "is-orange" : "is-green"}`}>{n(mismatch.length, 0)}</span> : "—"}
+      </td>
+      <td>{mismatch.length ? <Link to="/app/fuel/anomalies" style={{ fontWeight: 800 }}>{t("imp.reviewLink")}</Link> : "—"}</td>
+    </tr>
   );
 }
 

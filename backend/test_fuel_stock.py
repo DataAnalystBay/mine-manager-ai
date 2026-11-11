@@ -53,6 +53,7 @@ TABLES = (
     "fuel_prices",
     "fuel_settings",
     "fuel_transactions",
+    "fuel_telematics_readings",
     "fuel_transaction_revisions",
     "fuel_tank_dips",
     "fuel_shift_closes",

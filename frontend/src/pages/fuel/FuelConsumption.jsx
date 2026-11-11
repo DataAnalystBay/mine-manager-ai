@@ -81,6 +81,8 @@ function FuelConsumption() {
     ? unitBaselines[Math.floor((unitBaselines.length - 1) / 2)]
     : data?.baselines?.[chartClass]?.value ?? null;
   const alert = data?.alert_pct ?? 15;
+  // The telematics column appears once a connector has sent engine hours.
+  const hasTelematics = Boolean(data?.units?.some((u) => u.telematics_hours !== null && u.telematics_hours !== undefined));
 
   const chartRows = chartUnits
     .filter((u) => (metric === "lpd" ? u.litres_per_day : u.rate) !== null)
@@ -96,6 +98,7 @@ function FuelConsumption() {
       [t("cons.cols.unit")]: u.code,
       [t("cons.cols.cls")]: t(`classes.${u.equipment_class}`),
       [t("cons.cols.hours")]: u.hours,
+      [t("consP5.telematicsCol")]: u.telematics_hours ?? "",
       [t("cons.cols.litres")]: u.litres,
       [t("cons.cols.rate")]: u.rate,
       [t("cons.cols.baseline")]: u.baseline,
@@ -261,6 +264,7 @@ function FuelConsumption() {
                     <th>{t("cons.cols.unit")}</th>
                     <th>{t("cons.cols.cls")}</th>
                     <th className="is-num">{t("cons.cols.hours")}</th>
+                    {hasTelematics ? <th className="is-num" title={t("consP5.telematicsNote")}>{t("consP5.telematicsCol")}</th> : null}
                     <th className="is-num">{t("cons.cols.litres")}</th>
                     <th className="is-num">{metric === "lpd" ? t("cons.cols.perDay") : t("cons.cols.rate")}</th>
                     <th className="is-num">{t("cons.cols.baseline")}</th>
@@ -276,6 +280,7 @@ function FuelConsumption() {
                       <td><strong>{u.code}</strong></td>
                       <td>{t(`classes.${u.equipment_class}`)}</td>
                       <td className="is-num">{u.hours !== null ? n(u.hours, 0) : "—"}</td>
+                      {hasTelematics ? <td className="is-num">{u.telematics_hours !== null && u.telematics_hours !== undefined ? n(u.telematics_hours, 0) : "—"}</td> : null}
                       <td className="is-num">{n(u.litres, 0)}</td>
                       <td className="is-num"><strong>{metric === "lpd" ? n(u.litres_per_day, 0) : u.rate !== null ? n(u.rate, 1) : "—"}</strong></td>
                       <td className="is-num" title={u.baseline_source ? t(`cons.sources_baseline.${u.baseline_source}`) : undefined}>{u.baseline !== null ? n(u.baseline, 1) : "—"}</td>
