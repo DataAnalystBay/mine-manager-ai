@@ -125,6 +125,7 @@ class OverviewTests(AnalyticsCase):
         self.assertEqual((ore["done_t"], ore["so_far_t"], ore["dump_point"]), (84.0, round(1680 * 380 / 720, 1), "CR"))
         ex1 = next(r for r in data["loaders"] if r["loader"] == "EX-01")
         self.assertEqual((ex1["trucks"], ex1["trips"], ex1["match_factor"], ex1["verdict"]), (1, 2, 0.25, "too_few"))
+        self.assertEqual((ex1["reference_cycle_min"], ex1["reference_source"]), (18.0, "route_min"))  # one cycle only
         ex2 = next(r for r in data["loaders"] if r["loader"] == "EX-02")
         self.assertEqual((ex2["trucks"], ex2["match_factor"], ex2["verdict"]), (2, 1.0, "balanced"))
         self.assertEqual(data["cycle"]["avg"], 30.0)
@@ -203,6 +204,7 @@ class LiveTests(AnalyticsCase):
         self.assertEqual({row["truck"]: row["state"] for row in data["idle"]}, {"OLD-01": "not_planned"})
         self.assertEqual([row["code"] for row in data["support"]], ["LG-01"])
         self.assertEqual((data["kpis"]["trips"], data["kpis"]["trucks_working"], data["kpis"]["trucks_total"]), (4, 2, 4))
+        self.assertEqual((lanes["EX-02"]["reference_cycle_min"], lanes["EX-02"]["reference_source"]), (9.0, "route_min"))
 
         self.clock["now"] = at(66)
         data = self.ok(self.client.get(f"/api/dispatch/shifts/{shift}/live"))

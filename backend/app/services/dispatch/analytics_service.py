@@ -30,7 +30,7 @@ from app.models.dispatch_records import (
 )
 from app.models.dispatch_reports import DispatchAlert, DispatchHandoverNote, DispatchShiftReport
 from app.models.equipment import Equipment
-from app.services.dispatch import delay_service, plan_service, rules, shift_service
+from app.services.dispatch import cycle_reference, delay_service, plan_service, rules, shift_service
 from app.services.dispatch.common import as_utc, iso, scope
 
 # Overview targets for the KPI states (provisional, board 01 is not classified, T6).
@@ -108,7 +108,8 @@ class _Shift:
             db.query(DispatchPlanLoader).filter_by(**scope(tenant), plan_id=self.plan.id).order_by(DispatchPlanLoader.id).all()
             if self.plan is not None else []
         )
-        self.check = plan_service.check_plan(db, tenant, self.plan) if self.plan is not None else None
+        self.refs = cycle_reference.References(db, tenant, shift, self.routes)  # T8, one query
+        self.check = plan_service.check_plan(db, tenant, self.plan, self.refs) if self.plan is not None else None
         self.history = (
             db.query(DispatchAssignment)
             .filter_by(**scope(tenant), shift_id=shift.id)
@@ -169,9 +170,7 @@ class _Shift:
         return 60.0 / float(line.planned_loads_per_hour) if line is not None and line.planned_loads_per_hour else None
 
     def reference(self, route_id) -> Optional[float]:
-        route = self.routes.get(route_id)
-        route_min = float(route.cycle_min_minutes) if route is not None and route.cycle_min_minutes is not None else None
-        return rules.reference_cycle(_clean_cycles(t for t in self.trips if t.route_id == route_id), route_min)
+        return self.refs.cycle(route_id)
 
     def trucks_at(self, loader_id) -> list[int]:
         return [a.truck_equipment_id for a in self.assigned if a.loader_equipment_id == loader_id]
@@ -288,7 +287,7 @@ def overview(db: Session, tenant: dict, shift: DispatchShift, now: datetime) -> 
             cycle_by_material.append({"name": s.materials[material_id].name if material_id in s.materials else None,
                                       "avg": _avg(values), "min": round(min(values), 1), "max": round(max(values), 1)})
 
-    computed = delay_service.computed_delays(db, tenant, shift)
+    computed = delay_service.computed_delays(db, tenant, shift, s.refs)
     loaders = []
     for loader_id in dict.fromkeys([line.loader_equipment_id for line in s.lines] + [a.loader_equipment_id for a in s.assigned if a.loader_equipment_id]):
         line = s.line_for(loader_id)
@@ -309,6 +308,9 @@ def overview(db: Session, tenant: dict, shift: DispatchShift, now: datetime) -> 
             "match_factor": match,
             "verdict": _verdict(match, len(trucks)),
             "route": s.route_label(line),
+            # T8: the cycle the match factor used and where it came from.
+            "reference_cycle_min": s.refs.cycle(line.route_id) if line is not None else None,
+            "reference_source": s.refs.source(line.route_id) if line is not None else None,
             "waiting_min": round(computed["waiting"].get(loader_id) or 0.0, 1) if loader_id in computed["waiting"] else None,
             "queue_min": round(queue, 1),
         })
@@ -480,7 +482,7 @@ def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: da
             continue
         s = _Shift(db, tenant, shift, now)
         minutes = delay_service.truck_minutes(db, tenant, shift, now)
-        computed = delay_service.computed_delays(db, tenant, shift)
+        computed = delay_service.computed_delays(db, tenant, shift, s.refs)
         trip_ids = [t.id for t in s.trips]
         if trip_ids:
             split_trips += (
@@ -682,6 +684,9 @@ def live(db: Session, tenant: dict, shift: DispatchShift, now: datetime, after: 
             "pct": _pct(len(mine), target),
             "match_factor": match,
             "verdict": _verdict(match, len(truck_ids)),
+            # T8: the cycle behind the match factor and the truck stages.
+            "reference_cycle_min": s.refs.cycle(line.route_id) if line is not None else None,
+            "reference_source": s.refs.source(line.route_id) if line is not None else None,
             "in_delay": any(d.equipment_id == loader_id for d in s.open_delays),
             "trucks": trucks,
         })

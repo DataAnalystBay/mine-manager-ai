@@ -35,7 +35,7 @@ from app.models.dispatch_records import (
 )
 from app.models.equipment import Equipment
 from app.schemas.dispatch_records import DelayCorrection
-from app.services.dispatch import plan_service, report_marks, rules, shift_service, trip_service
+from app.services.dispatch import cycle_reference, plan_service, report_marks, rules, shift_service, trip_service
 from app.services.dispatch.common import as_utc, error, iso, scope, user_name
 
 
@@ -284,7 +284,7 @@ def _load_times_by_loader(db: Session, tenant: dict, shift: DispatchShift) -> di
     }
 
 
-def computed_delays(db: Session, tenant: dict, shift: DispatchShift) -> dict:
+def computed_delays(db: Session, tenant: dict, shift: DispatchShift, refs=None) -> dict:
     """
     Waiting for trucks per loading unit (measured from load gaps) and
     queue per truck (the T8 estimate). None means the load time or
@@ -305,18 +305,13 @@ def computed_delays(db: Session, tenant: dict, shift: DispatchShift) -> dict:
             [as_utc(t.loaded_at) for t in rows], load_times.get(loader_id)
         )
 
-    # Reference cycle per route, from this shift's cycles with no delay inside.
-    cycles_by_route: dict[int, list[float]] = {}
-    for trip in trips:
-        if trip.cycle_min is not None and not trip.cycle_spans_delay and trip.route_id is not None:
-            cycles_by_route.setdefault(trip.route_id, []).append(float(trip.cycle_min))
+    # Reference cycle per route: clean cycles over the last 14 shifts (T8).
+    refs = refs or cycle_reference.References(db, tenant, shift, routes)
 
     def reference(route_id: Optional[int]) -> Optional[float]:
-        route = routes.get(route_id)
-        if route is None:
+        if route_id not in routes:
             return None
-        low = float(route.cycle_min_minutes) if route.cycle_min_minutes is not None else None
-        return rules.reference_cycle(cycles_by_route.get(route_id, []), low)
+        return refs.cycle(route_id)
 
     def excavator_idle_before(trip: DispatchTrip) -> bool:
         """Did the excavator have an idle gap just before this load?"""

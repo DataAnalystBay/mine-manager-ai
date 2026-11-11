@@ -50,7 +50,7 @@ from app.models.dispatch import (  # noqa: E402
 from app.models.dispatch_records import DispatchShift, DispatchTrip  # noqa: E402
 from app.models.equipment import Equipment  # noqa: E402
 from app.models.mine import MineSettings  # noqa: E402
-from app.services.dispatch import defaults, rules  # noqa: E402
+from app.services.dispatch import cycle_reference, defaults, rules  # noqa: E402
 from app.services.module_license_service import enable_module  # noqa: E402
 
 
@@ -514,8 +514,7 @@ class AssignmentTests(DispatchApiCase):
         self.assertLess(preview["from_match_after"], preview["from_match_before"])
         self.assertEqual(self.ok(self.client.get(f"/api/dispatch/shifts/{shift}/assignments")), before)
         ex2 = next(e for e in preview["effects"] if e["loader_id"] == self.eq["EX-02"])
-        self.assertTrue(ex2["cycle_measured"])  # five 15-minute cycles at EX-02
-        self.assertEqual(ex2["cycle_min"], 15.0)
+        self.assertEqual((ex2["cycle_min"], ex2["cycle_source"]), (15.0, "shift"))  # five 15-minute cycles
 
     def test_preview_change_by_hand(self):
         """MT86-01 leaves EX-01 (truck-limited) for EX-02 (already at its loading limit).
@@ -540,15 +539,111 @@ class AssignmentTests(DispatchApiCase):
         ex1, ex2 = effects[self.eq["EX-01"]], effects[self.eq["EX-02"]]
         self.assertEqual((ex1["kind"], ex1["change_t"]), ("ore", -one_truck))
         self.assertEqual((ex1["loads_per_hour_before"], ex1["loads_per_hour_after"]), (3.3, 0.0))
-        self.assertEqual((ex1["cycle_min"], ex1["cycle_measured"]), (18.0, False))
+        self.assertEqual((ex1["cycle_min"], ex1["cycle_source"], ex1["cycle_measured"]), (18.0, "route_min", False))
         self.assertTrue(ex2["at_limit_before"])
         self.assertEqual((ex2["kind"], ex2["change_t"]), ("waste", 0))
         self.assertEqual((ex2["loads_per_hour_before"], ex2["loads_per_hour_after"], ex2["loading_limit_per_hour"]), (13.3, 13.3, 13.3))
 
         # The panel shows only the change; it equals the per-excavator parts.
+        self.assertEqual((preview["change_total_t"], preview["change_ore_t"]), (-one_truck, -one_truck))
         before, after = preview["forecast_before"], preview["forecast_after"]
         self.assertEqual(after["total_t"] - before["total_t"], -one_truck)
         self.assertEqual(after["ore_t"] - before["ore_t"], -one_truck)
+
+
+class ReferenceCycleTests(DispatchApiCase):
+    """T8: a route's reference cycle. Order: the 14-shift median (at least
+    10 clean cycles), else this shift's median (at least 5), else the
+    route's set minimum (18 min on the ore route here)."""
+
+    def old_shifts(self, current_id, count, days_back=30):
+        """`count` earlier shifts, newest first, one a day from `days_back` days before."""
+
+        with self.Session() as db:
+            current = db.get(DispatchShift, current_id)
+            ids = []
+            for k in range(count):
+                back = timedelta(days=days_back + k)
+                row = DispatchShift(**TENANTS[1], pattern_id=current.pattern_id, shift_date=current.shift_date - back,
+                                    starts_at=current.starts_at - back, ends_at=current.ends_at - back)
+                db.add(row)
+                db.flush()
+                ids.append(row.id)
+            db.commit()
+        return ids
+
+    def cycles(self, shift_id, minutes, **extra):
+        with self.Session() as db:
+            shift = db.get(DispatchShift, shift_id)
+            for i, value in enumerate(minutes):
+                db.add(DispatchTrip(**TENANTS[1], shift_id=shift_id, truck_equipment_id=self.eq["MT86-01"],
+                                    loader_equipment_id=self.eq["EX-01"], material_id=self.ore, route_id=self.ore_route,
+                                    loaded_at=shift.starts_at + timedelta(minutes=30 * (i + 1)), cycle_min=value, **extra))
+            db.commit()
+
+    def ref(self, shift_id):
+        with self.Session() as db:
+            info = cycle_reference.References(db, TENANTS[1], db.get(DispatchShift, shift_id)).info(self.ore_route)
+        return info["cycle_min"], info["source"]
+
+    def test_median_and_each_fallback_level(self):
+        current = self.shift_id()
+        self.assertEqual(self.ref(current), (18.0, "route_min"))
+        self.cycles(current, [20, 22, 24, 26])
+        self.assertEqual(self.ref(current), (18.0, "route_min"))  # four of this shift's cycles: not enough
+        self.cycles(current, [28])
+        self.assertEqual(self.ref(current), (24.0, "shift"))  # median of 20, 22, 24, 26, 28
+
+        old = self.old_shifts(current, 1)[0]
+        self.cycles(old, [25, 25, 25, 25])
+        self.assertEqual(self.ref(current), (24.0, "shift"))  # nine in the window: still this shift
+        self.cycles(old, [25])
+        self.assertEqual(self.ref(current), (25.0, "history"))  # ten: 20 22 24 25 25 | 25 25 25 26 28
+        # From the old shift only its own five count, not the later shift's: "shift", not "history".
+        self.assertEqual(self.ref(old), (25.0, "shift"))
+
+    def test_window_stops_at_fourteen_shifts(self):
+        current = self.shift_id()
+        with self.Session() as db:
+            starts = db.get(DispatchShift, current).starts_at
+            in_window = db.query(DispatchShift).filter_by(**TENANTS[1]).filter(DispatchShift.starts_at <= starts).count()
+        # Enough old shifts that the oldest falls just outside the 14.
+        old = self.old_shifts(current, cycle_reference.REFERENCE_SHIFTS - in_window + 1)
+        self.cycles(old[-1], [60] * 10)
+        self.assertEqual(self.ref(current), (18.0, "route_min"))
+        self.cycles(old[0], [25] * 10)
+        self.assertEqual(self.ref(current), (25.0, "history"))
+
+    def test_void_delay_and_outlier_cycles_are_left_out(self):
+        current = self.shift_id()
+        old = self.old_shifts(current, 1)[0]
+        self.cycles(old, [25] * 9)
+        self.cycles(old, [40], status="void")
+        self.cycles(old, [40], cycle_spans_delay=True)
+        self.cycles(old, [90], flags=[rules.FLAG_CYCLE_ABOVE_MAX], status="needs_review")
+        self.cycles(old, [5], flags=[rules.FLAG_CYCLE_BELOW_MIN], status="needs_review")
+        self.assertEqual(self.ref(current), (18.0, "route_min"))  # nine clean cycles only
+        self.cycles(old, [25])
+        self.assertEqual(self.ref(current), (25.0, "history"))
+
+    def test_new_shift_with_history_uses_the_measured_cycle(self):
+        """The case from the 02 check: a shift with no cycles of its own and
+        13 earlier shifts behind it gets the route's ~25 min, not the 18-min
+        minimum. One EX-01 truck then makes 60 / 25 = 2.4 loads/h; moving it
+        to the full EX-02 loses 2.4 x 5.67 h x 42 t = 571 t, not 793 t."""
+
+        shift = self.published_shift()
+        for old in self.old_shifts(shift, 13):
+            self.cycles(old, [24, 25, 26])
+        self.assertEqual(self.ref(shift), (25.0, "history"))
+
+        preview = self.ok(self.client.post(f"/api/dispatch/shifts/{shift}/assignments/preview", json={
+            "truck_equipment_id": self.eq["MT86-01"], "loader_equipment_id": self.eq["EX-02"],
+        }))
+        ex1 = next(e for e in preview["effects"] if e["loader_id"] == self.eq["EX-01"])
+        self.assertEqual((ex1["cycle_min"], ex1["cycle_source"], ex1["cycle_measured"]), (25.0, "history", True))
+        self.assertEqual(ex1["change_t"], -round(60 / 25 * 340 / 60 * 42))
+        self.assertEqual(ex1["change_t"], -571)
 
 
 class TripTests(DispatchApiCase):

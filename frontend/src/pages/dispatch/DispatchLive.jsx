@@ -11,6 +11,7 @@ import useAuth from "../../hooks/useAuth";
 import useModules from "../../hooks/useModules";
 import { canDispatch } from "../../utils/dispatchRoles";
 import AlertList from "./components/AlertList";
+import { cycleShort, cycleText } from "./components/cycleSource";
 import ShiftPicker from "./components/ShiftPicker";
 import { shiftLabel, useShiftChoice } from "./components/shiftChoice";
 import { stageOf } from "./components/truckStages";
@@ -106,6 +107,9 @@ function Lane({ lane, selectedId, onSelect }) {
         </span>
         <span>{d("live.laneMatch", { mf: lane.match_factor === null ? d("common.none") : number(lane.match_factor, 2), n: lane.trucks.length })}</span>
         <Chip tone={VERDICT_TONE[lane.verdict]}>{d(`overview.verdict.${lane.verdict}`)}</Chip>
+        {cycleText(d, number, lane.reference_cycle_min, lane.reference_source) ? (
+          <span className="dp-muted">{cycleText(d, number, lane.reference_cycle_min, lane.reference_source)}</span>
+        ) : null}
         {lane.in_delay ? <Chip tone="bad">{d("live.loaderDelay")}</Chip> : null}
       </div>
       {lane.trucks.length ? (
@@ -160,11 +164,13 @@ function Impact({ preview, lanes }) {
   const change = (a, b) => (missing(a) || missing(b) ? null : b - a);
   const signed = (value) =>
     missing(value) ? d("common.none") : `${value > 0 ? "+" : value < 0 ? "−" : "±"}${number(Math.abs(value))} ${d("common.t")}`;
-  const total = change(before.total_t, after.total_t);
+  // The total is the sum of the per-excavator lines, so they always add up.
+  const total = missing(preview.change_total_t) ? change(before.total_t, after.total_t) : preview.change_total_t;
   const loss = total !== null && total < 0 ? -total : null;
   const effects = preview.effects || [];
   const full = effects.find((e) => e.loader_id === preview.to_loader_id && e.at_limit_before);
-  const guessed = effects.filter((e) => !e.cycle_measured && !missing(e.cycle_min));
+  const cycles = effects.filter((e) => !missing(e.cycle_min));
+  const anyMinimum = effects.some((e) => e.cycle_source === "route_min");
   return (
     <div className="dp-impact">
       <h3 className="dp-h3">{d("live.impactTitle")}</h3>
@@ -197,11 +203,12 @@ function Impact({ preview, lanes }) {
         <p className="dp-muted">{d("live.impactAtLimit", { loader: name(full.loader_id), limit: number(full.loading_limit_per_hour, 1) })}</p>
       ) : null}
       {loss ? <MessageBar tone="warning">{d("live.impactWorse", { t: number(loss) })}</MessageBar> : null}
-      {guessed.length ? (
+      {cycles.length ? (
         <p className="dp-muted">
-          {d("live.impactRouteMin", {
-            list: guessed.map((e) => `${name(e.loader_id)} (${d("live.minutesShort", { m: number(e.cycle_min) })})`).join(", "),
+          {d("live.impactCycles", {
+            list: cycles.map((e) => `${name(e.loader_id)} ${cycleShort(d, number, e.cycle_min, e.cycle_source)}`).join("; "),
           })}
+          {anyMinimum ? ` ${d("live.impactRouteMin")}` : ""}
         </p>
       ) : null}
       <p className="dp-muted">{d("live.impactNote")}</p>

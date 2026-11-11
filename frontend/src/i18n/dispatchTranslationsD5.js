@@ -230,7 +230,8 @@ const EN = {
     impactRate: "{before} → {after} loads/h",
     impactTotal: "Total by shift end ({h} h left)",
     impactAtLimit: "{loader} already loads at its limit ({limit} loads/h): the extra truck would wait in its queue and adds no tonnes.",
-    impactRouteMin: "No cycles measured yet this shift for {list}, so the route's set minimum is used: the fastest likely cycle. Real cycles are usually longer, so the change is likely smaller.",
+    impactCycles: "Cycles used: {list}.",
+    impactRouteMin: "A route minimum is the fastest likely cycle, so the change is likely smaller.",
     impactMatch: "Match factor {loader}",
     impactWorse: "This move lowers the shift forecast by about {t} t.",
     impactNote: "Each figure is the change in tonnes by shift end, from the excavators' load rates and truck cycles; there is no GPS yet. Nothing changes until you move the truck.",
@@ -254,6 +255,15 @@ const EN = {
       moveOff: "{truck} taken off its excavator",
       note: "Note: {text}",
       alert: "Alert · {rule}: {label}",
+    },
+  },
+  cycle: {
+    used: "Cycle {min} min · {source}",
+    short: "{min} min ({source})",
+    sources: {
+      history: "14-shift median",
+      shift: "this shift's median",
+      route_min: "route minimum, not measured",
     },
   },
   errors: {
@@ -485,7 +495,8 @@ const MN = {
     impactRate: "{before} → {after} ачилт/цаг",
     impactTotal: "Ээлжийн эцэс хүртэл нийт ({h} цаг үлдсэн)",
     impactAtLimit: "{loader} аль хэдийн хязгаартаа ачиж байна ({limit} ачилт/цаг): нэмэлт машин дараалалд зогсох тул тонн нэмэгдэхгүй.",
-    impactRouteMin: "{list}-д энэ ээлжид хэмжсэн эргэлт хараахан алга тул маршрутын тогтоосон хамгийн бага эргэлтийг ашиглав. Бодит эргэлт ихэвчлэн урт байдаг тул өөрчлөлт үүнээс бага байх магадлалтай.",
+    impactCycles: "Ашигласан эргэлт: {list}.",
+    impactRouteMin: "Маршрутын доод утга нь хамгийн хурдан боломжит эргэлт тул өөрчлөлт үүнээс бага байх магадлалтай.",
     impactMatch: "Тохирлын коэф. {loader}",
     impactWorse: "Энэ шилжүүлэг ээлжийн таамгийг ойролцоогоор {t} тн-оор бууруулна.",
     impactNote: "Тоо бүр нь экскаваторын ачих хурд, машины эргэлтээр тооцсон ээлжийн эцэс хүртэлх тонны өөрчлөлт; GPS одоогоор алга. Машиныг шилжүүлэх хүртэл юу ч өөрчлөгдөхгүй.",
@@ -509,6 +520,15 @@ const MN = {
       moveOff: "{truck} экскаватороос гарав",
       note: "Тэмдэглэл: {text}",
       alert: "Сэрэмжлүүлэг · {rule}: {label}",
+    },
+  },
+  cycle: {
+    used: "Эргэлт {min} мин · {source}",
+    short: "{min} мин ({source})",
+    sources: {
+      history: "14 ээлжийн медиан",
+      shift: "энэ ээлжийн медиан",
+      route_min: "маршрутын доод утга, хэмжээгүй",
     },
   },
   errors: {

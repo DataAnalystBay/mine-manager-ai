@@ -5,6 +5,7 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 
 import { getOverview, getSetupSummary } from "../../api/dispatchApi";
+import { cycleText } from "./components/cycleSource";
 import ShiftPicker from "./components/ShiftPicker";
 import { shiftLabel, useShiftChoice } from "./components/shiftChoice";
 import usePolling from "./components/usePolling";
@@ -227,6 +228,9 @@ function LoadersCard({ data }) {
                   <td>
                     <div className="dp-match">{row.match_factor === null ? d("common.none") : number(row.match_factor, 2)}</div>
                     <Chip tone={VERDICT_TONE[row.verdict]}>{d(`overview.verdict.${row.verdict}`)}</Chip>
+                    {cycleText(d, number, row.reference_cycle_min, row.reference_source) ? (
+                      <div className="dp-muted">{cycleText(d, number, row.reference_cycle_min, row.reference_source)}</div>
+                    ) : null}
                   </td>
                   <td className="num">
                     {d("overview.queueValue", { min: number(row.queue_min) })}

@@ -28,7 +28,7 @@ from app.models.dispatch_records import (
 )
 from app.models.equipment import Equipment
 from app.schemas.dispatch_records import PlanUpdate
-from app.services.dispatch import rules, setup_service, shift_service
+from app.services.dispatch import cycle_reference, rules, setup_service, shift_service
 from app.services.dispatch.common import as_utc, error, iso, local_date, num, scope, user_name
 
 
@@ -204,7 +204,7 @@ def _working_minutes(shift: DispatchShift, items: list[DispatchPlanItem]) -> flo
     return max(total - planned, 0.0)
 
 
-def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan) -> dict:
+def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan, refs=None) -> dict:
     """Warnings shown before publishing, and the planned totals."""
 
     shift = shift_service.get_shift(db, tenant, plan.shift_id)
@@ -216,7 +216,7 @@ def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan) -> dict:
 
     equipment = {e.id: e for e in db.query(Equipment).filter_by(**scope(tenant)).all()}
     points = {p.id: p for p in db.query(DispatchPoint).filter_by(**scope(tenant)).all()}
-    routes = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
+    refs = refs or cycle_reference.References(db, tenant, shift)
     warnings: list[dict] = []
     total_trips = 0
     total_tonnes: Optional[Decimal] = Decimal(0)
@@ -282,9 +282,9 @@ def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan) -> dict:
             warnings.append({"code": "over_loader_capacity", "severity": "warning", "equipment": loader.code,
                              "limit_trips": int(float(line.planned_loads_per_hour) * working_hours)})
 
-        # Planning estimate: trucks x load time / the route's set minimum cycle.
-        route = routes.get(line.route_id)
-        reference = float(route.cycle_min_minutes) if route is not None and route.cycle_min_minutes else None
+        # Planning estimate: trucks x load time / the route's reference cycle
+        # (T8: median over the last 14 shifts, or the set minimum until then).
+        reference = refs.cycle(line.route_id)
         load_time = 60.0 / float(line.planned_loads_per_hour) if line.planned_loads_per_hour else None
         match = rules.match_factor(len(trucks), load_time, reference)
         sure = [t for t in trucks if not t.uncertain]
@@ -303,6 +303,7 @@ def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan) -> dict:
             "match_factor": round(match, 2) if match is not None else None,
             "match_factor_without_uncertain": round(match_sure, 2) if match_sure is not None else None,
             "reference_cycle_min": reference,
+            "reference_source": refs.source(line.route_id),
         })
         if line.material_id is not None:
             entry = by_material.setdefault(line.material_id, {"material_id": line.material_id, "trips": 0, "nominal_t": 0.0})

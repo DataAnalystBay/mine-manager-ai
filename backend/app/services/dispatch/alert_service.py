@@ -41,7 +41,7 @@ from app.models.dispatch_records import (
 )
 from app.models.dispatch_reports import DispatchAlert
 from app.models.equipment import Equipment
-from app.services.dispatch import plan_service, rules, shift_service
+from app.services.dispatch import cycle_reference, plan_service, rules, shift_service
 from app.services.dispatch.common import as_utc, error, iso, scope, user_name
 from app.services.dispatch.defaults import ensure_settings
 
@@ -77,6 +77,7 @@ class _Facts:
     routes: dict
     devices: list
     check: Optional[dict]
+    refs: Optional[cycle_reference.References] = None
 
 
 def _minutes(later: datetime, earlier: datetime) -> float:
@@ -121,6 +122,7 @@ def _facts(db: Session, tenant: dict, shift: DispatchShift, now: datetime) -> _F
         routes={r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()},
         devices=db.query(DispatchDevice).filter_by(**scope(tenant)).all(),
         check=plan_service.check_plan(db, tenant, plan) if plan is not None else None,
+        refs=cycle_reference.References(db, tenant, shift),
     )
 
 
@@ -142,13 +144,7 @@ def _loader_capacity(f: _Facts, line) -> Optional[tuple[float, float]]:
 
     if not line.planned_loads_per_hour:
         return None
-    route = f.routes.get(line.route_id)
-    route_min = float(route.cycle_min_minutes) if route is not None and route.cycle_min_minutes is not None else None
-    cycles = [
-        float(t.cycle_min) for t in f.trips
-        if t.route_id == line.route_id and t.cycle_min is not None and not t.cycle_spans_delay
-    ]
-    reference = rules.reference_cycle(cycles, route_min)
+    reference = f.refs.cycle(line.route_id) if f.refs is not None else None  # T8: last 14 shifts
     if reference is None:
         return None
     return 60.0 / float(line.planned_loads_per_hour), reference

@@ -13,10 +13,10 @@ from typing import Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.models.dispatch import DispatchLoadFactor, DispatchMaterial, DispatchRoute
+from app.models.dispatch import DispatchLoadFactor, DispatchMaterial
 from app.models.dispatch_records import DispatchAssignment, DispatchPlanLoader, DispatchShift, DispatchTrip
 from app.models.equipment import Equipment
-from app.services.dispatch import plan_service, rules
+from app.services.dispatch import cycle_reference, plan_service, rules
 from app.services.dispatch.common import as_utc, error, iso, scope, user_name
 
 
@@ -140,7 +140,6 @@ def _loader_stats(db: Session, tenant: dict, shift: DispatchShift) -> dict[int, 
         return {}
 
     lines = db.query(DispatchPlanLoader).filter_by(**scope(tenant), plan_id=plan.id).all()
-    routes = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
     materials = {m.id: m for m in db.query(DispatchMaterial).filter_by(**scope(tenant)).all()}
     trips = (
         db.query(DispatchTrip)
@@ -148,12 +147,10 @@ def _loader_stats(db: Session, tenant: dict, shift: DispatchShift) -> dict[int, 
         .filter(DispatchTrip.status != "void")
         .all()
     )
+    refs = cycle_reference.References(db, tenant, shift)  # T8: last 14 shifts
     stats = {}
     for line in lines:
         mine = [t for t in trips if t.loader_equipment_id == line.loader_equipment_id]
-        cycles = [float(t.cycle_min) for t in mine if t.cycle_min is not None and not t.cycle_spans_delay]
-        route = routes.get(line.route_id)
-        route_min = float(route.cycle_min_minutes) if route and route.cycle_min_minutes is not None else None
         tonnes = [float(t.nominal_t) for t in mine if t.nominal_t is not None]
         factor_t = tonnes[-1] if tonnes else None
         if factor_t is None and line.material_id is not None:
@@ -166,10 +163,11 @@ def _loader_stats(db: Session, tenant: dict, shift: DispatchShift) -> dict[int, 
             factor_t = float(row.tonnes) if row else None
         stats[line.loader_equipment_id] = {
             "load_time": 60.0 / float(line.planned_loads_per_hour) if line.planned_loads_per_hour else None,
-            "cycle": rules.reference_cycle(cycles, route_min),
-            # Until enough cycles are measured the route's set minimum stands
-            # in, which is the fastest likely cycle: the change is an upper bound.
-            "cycle_measured": len(cycles) >= rules.MIN_REFERENCE_CYCLES,
+            "cycle": refs.cycle(line.route_id),
+            # history | shift | route_min. With the route's set minimum, the
+            # fastest likely cycle, the change is an upper bound.
+            "cycle_source": refs.source(line.route_id),
+            "cycle_measured": refs.measured(line.route_id),
             "tonnes_per_trip": factor_t,
             "kind": materials[line.material_id].kind if line.material_id in materials else None,
             "done_t": sum(tonnes),
@@ -260,14 +258,24 @@ def preview(db: Session, tenant: dict, shift: DispatchShift, truck_id: int, to_l
             "loading_limit_per_hour": round(limit, 1) if limit is not None else None,
             "at_limit_before": limit is not None and rate_before is not None and rate_before >= limit - 1e-9,
             "cycle_min": stat["cycle"],
+            "cycle_source": stat["cycle_source"],
             "cycle_measured": stat["cycle_measured"],
         }
+
+    effects = [e for e in (effect(from_loader_id), effect(to_loader_id)) if e is not None]
+    # Only the two excavators change, so the total is the sum of their parts:
+    # the panel's lines always add up (no separate rounding of a total).
+    parts = [e["change_t"] for e in effects]
+    change_total = sum(parts) if parts and all(p is not None for p in parts) else None
+    change_ore = sum(e["change_t"] for e in effects if e["kind"] == "ore") if change_total is not None else None
 
     return {
         "truck_equipment_id": truck_id,
         "from_loader_id": from_loader_id,
         "to_loader_id": to_loader_id,
-        "effects": [e for e in (effect(from_loader_id), effect(to_loader_id)) if e is not None],
+        "effects": effects,
+        "change_total_t": change_total,
+        "change_ore_t": change_ore,
         "from_match_before": match(from_loader_id, counts),
         "from_match_after": match(from_loader_id, after),
         "to_match_before": match(to_loader_id, counts),
