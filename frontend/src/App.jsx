@@ -27,6 +27,21 @@ import {
   isFuelAttendant,
 } from "./utils/fuelRoles";
 
+import useModules
+  from "./hooks/useModules";
+
+import {
+  homePathForRole,
+} from "./utils/roleHome";
+
+import {
+  firstModuleHome,
+} from "./layout/moduleAreas";
+
+import {
+  dispatchAppRoutes,
+} from "./pages/dispatch/routes";
+
 
 /* ============================================================
    Lazy-loaded Pages
@@ -335,6 +350,7 @@ function AdminRoute({
 
 function AppHome() {
   const { user } = useAuth();
+  const { modules, loading } = useModules();
 
   if (isFuelAttendant(user?.role)) {
     return (
@@ -343,6 +359,25 @@ function AppHome() {
         replace
       />
     );
+  }
+
+  // Dispatchers and load checkers land in Mine Dispatch.
+  const roleHome = homePathForRole(user?.role);
+  if (roleHome !== "/app") {
+    return <Navigate to={roleHome} replace />;
+  }
+
+  if (loading) {
+    return <PageLoader />;
+  }
+
+  // A Fuel-only or Dispatch-only site has Core switched off: go to
+  // the licensed module (administrators fall back to user management).
+  if (!modules.core) {
+    const target =
+      firstModuleHome(modules) ||
+      (user?.role === "Administrator" ? "/app/users" : "/app/dispatch");
+    return <Navigate to={target} replace />;
   }
 
   return <Dashboard />;
@@ -565,6 +600,10 @@ function App() {
                   <FuelImport />
                 }
               />
+
+
+              {/* Mine Dispatch (pages/dispatch/routes.jsx) */}
+              {dispatchAppRoutes()}
 
 
               {/* =============================================

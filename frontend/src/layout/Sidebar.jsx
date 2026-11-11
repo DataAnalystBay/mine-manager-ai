@@ -18,6 +18,19 @@ import {
 import ModuleSwitcher
   from "./ModuleSwitcher";
 
+import dispatchNavItems
+  from "./dispatchNav";
+
+import DispatchThemeSwitch
+  from "./DispatchThemeSwitch";
+
+import {
+  areaKeyForPath,
+} from "./moduleAreas";
+
+import useModules
+  from "../hooks/useModules";
+
 import {
   useConfig,
 } from "../context/ConfigContext";
@@ -378,6 +391,8 @@ const LOCALIZED_ROLE_KEYS = new Set([
   "mineManager",
   "superintendent",
   "fuelAttendant",
+  "dispatcher",
+  "loadChecker",
   "viewer",
 ]);
 
@@ -472,13 +487,29 @@ function Sidebar({ onNavigate }) {
   const location =
     useLocation();
 
-  const isFuelArea =
-    location.pathname.startsWith(
-      "/app/fuel"
+  const {
+    modules,
+  } = useModules();
+
+  // core | fuel | dispatch, from the path. With Core switched off
+  // (a Fuel-only or Dispatch-only site) the Core area keeps only the
+  // administrator pages.
+  const area =
+    areaKeyForPath(
+      location.pathname
     );
 
+  const areaNavItems =
+    area === "fuel"
+      ? fuelNavItems
+      : area === "dispatch"
+        ? dispatchNavItems
+        : modules.core
+          ? navItems
+          : navItems.filter((item) => item.adminOnly);
+
   const visibleNavItems =
-    (isFuelArea ? fuelNavItems : navItems).filter(
+    areaNavItems.filter(
       (item) =>
         !item.adminOnly ||
         isAdministrator
@@ -1558,6 +1589,9 @@ function Sidebar({ onNavigate }) {
 
               </Box>
 
+
+              {/* Mine Dispatch pages only: light / dark (T12) */}
+              {area === "dispatch" ? <DispatchThemeSwitch /> : null}
 
               {/* Language Selector */}
 

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { loginUser } from "../api/authApi";
 import { useLanguage } from "../context/LanguageContext";
 import useAuth from "../hooks/useAuth";
-import { homePathForRole } from "../utils/fuelRoles";
+import { homePathForRole } from "../utils/roleHome";
 import "./Login.css";
 
 function Login() {

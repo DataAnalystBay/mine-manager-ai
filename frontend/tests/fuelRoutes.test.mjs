@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+// Normalise line endings so the source parsing below also works on a
+// Windows checkout (core.autocrlf=true gives CRLF files).
+const read = (path) =>
+  readFile(new URL(path, import.meta.url), "utf8").then((text) => text.replace(/\r\n/g, "\n"));
 
 test("Fuel desktop pages live under the authenticated app layout", async () => {
   const app = await read("../src/App.jsx");

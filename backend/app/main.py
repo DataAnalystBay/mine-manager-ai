@@ -3,13 +3,15 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app import models
 from app.database import engine
 from app.routers import reports
+from app.services.module_license_service import require_core_module
+from app.routers.dispatch import routers as dispatch_routers
 from app.routers import (
     ai,
     analytics,
@@ -208,6 +210,12 @@ app.add_middleware(
 # Routers
 # --------------------------------------------------
 
+# Core Intelligence routers refuse signed-in users whose site has Core
+# switched off (a Dispatch-only or Fuel-only customer). Platform routers
+# (auth, users, config, health, modules, equipment) and module routers
+# are not affected.
+CORE_ONLY = [Depends(require_core_module)]
+
 # Intentionally public commercial lead capture
 
 app.include_router(
@@ -236,69 +244,84 @@ app.include_router(
 # Core operational modules
 
 app.include_router(
-    production.router
+    production.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    fleet.router
+    fleet.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    plant.router
+    plant.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    safety.router
+    safety.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    analytics.router
+    analytics.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    ai.router
+    ai.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    briefing.router
+    briefing.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    upload.router
+    upload.router,
+    dependencies=CORE_ONLY,
 )
 
 
 # Dashboard, demo and reports
 
 app.include_router(
-    dashboard.router
+    dashboard.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    demo.router
+    demo.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    reports.router
+    reports.router,
+    dependencies=CORE_ONLY,
 )
 
 
 # Executive decision-support modules
 
 app.include_router(
-    executive_actions.router
+    executive_actions.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    executive_recommendations.router
+    executive_recommendations.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    executive_insights.router
+    executive_insights.router,
+    dependencies=CORE_ONLY,
 )
 
 app.include_router(
-    executive_kpi_pdf.router
+    executive_kpi_pdf.router,
+    dependencies=CORE_ONLY,
 )
 
 
@@ -312,7 +335,8 @@ app.include_router(
 # Prediction
 
 app.include_router(
-    predictions.router
+    predictions.router,
+    dependencies=CORE_ONLY,
 )
 
 
@@ -342,6 +366,11 @@ app.include_router(fuel_actions.router)
 app.include_router(fuel_reports.router)
 app.include_router(fuel_feed.feed_router)
 app.include_router(fuel_feed.router)
+
+
+# Mine Dispatch (routers listed in app/routers/dispatch/__init__.py)
+for dispatch_router in dispatch_routers:
+    app.include_router(dispatch_router)
 
 
 # --------------------------------------------------

@@ -33,6 +33,43 @@ from app.models.fuel import (
     FuelTransactionRevision,
 )
 
+# Mine Dispatch (kept apart from the Fuel block so both can grow).
+from app.models.dispatch import (
+    DispatchAlertRule,
+    DispatchCrew,
+    DispatchDelayReason,
+    DispatchLoadFactor,
+    DispatchMaterial,
+    DispatchPoint,
+    DispatchRoute,
+    DispatchSettings,
+    DispatchShiftPattern,
+)
+from app.models.dispatch_records import (
+    DispatchAssignment,
+    DispatchDelay,
+    DispatchDelayRevision,
+    DispatchDevice,
+    DispatchPlanItem,
+    DispatchPlanLoader,
+    DispatchPlanTruck,
+    DispatchShift,
+    DispatchShiftPlan,
+    DispatchSyncConflict,
+    DispatchSyncOp,
+    DispatchTrip,
+    DispatchTripEvent,
+    DispatchTripRevision,
+)
+from app.models.dispatch_imports import DispatchImportAlias, DispatchImportBatch
+from app.models.dispatch_reports import (
+    DispatchAlert,
+    DispatchEmailLog,
+    DispatchHandoverNote,
+    DispatchShiftClose,
+    DispatchShiftReport,
+)
+
 
 __all__ = [
     "FuelAction",
@@ -66,4 +103,37 @@ __all__ = [
     "ReportHistory",
     "AuditLog",
     "PublicLead",
+]
+
+__all__ += [
+    "DispatchAlert",
+    "DispatchAlertRule",
+    "DispatchAssignment",
+    "DispatchCrew",
+    "DispatchDelay",
+    "DispatchDelayReason",
+    "DispatchDelayRevision",
+    "DispatchDevice",
+    "DispatchEmailLog",
+    "DispatchHandoverNote",
+    "DispatchImportAlias",
+    "DispatchImportBatch",
+    "DispatchLoadFactor",
+    "DispatchMaterial",
+    "DispatchPlanItem",
+    "DispatchPlanLoader",
+    "DispatchPlanTruck",
+    "DispatchPoint",
+    "DispatchRoute",
+    "DispatchSettings",
+    "DispatchShift",
+    "DispatchShiftClose",
+    "DispatchShiftPattern",
+    "DispatchShiftPlan",
+    "DispatchShiftReport",
+    "DispatchSyncConflict",
+    "DispatchSyncOp",
+    "DispatchTrip",
+    "DispatchTripEvent",
+    "DispatchTripRevision",
 ]

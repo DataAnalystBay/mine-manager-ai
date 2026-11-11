@@ -264,7 +264,7 @@ class FuelServiceTests(unittest.TestCase):
     # --- licensing -------------------------------------------------
 
     def test_core_is_implicit_and_fuel_is_off_until_enabled(self):
-        self.assertEqual(licensing.enabled_modules(self.db, 1, 1), {"core": True, "fuel": False})
+        self.assertEqual(licensing.enabled_modules(self.db, 1, 1), {"core": True, "fuel": False, "dispatch": False})
         with self.assertRaises(HTTPException) as ctx:
             licensing.ensure_module_enabled(self.db, TENANT_A, "fuel")
         self.assertEqual(ctx.exception.status_code, 403)

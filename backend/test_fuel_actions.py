@@ -39,6 +39,7 @@ TABLES = (
     "public.users",
     "company_settings",
     "mine_settings",
+    "mine_modules",
     "equipment",
     "fuel_tanks",
     "fuel_tank_calibrations",

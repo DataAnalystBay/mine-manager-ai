@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { getModules } from "../api/fuelApi";
+import { getModules } from "../api/modulesApi";
 
 /*
  * Modules licensed to the signed-in user's site.
- * Core is always on; Fuel only when the site has bought it.
+ * Core is on unless the site has switched it off (a Fuel-only or
+ * Dispatch-only customer); Fuel and Dispatch only when bought.
  * One request per page load, shared by every caller.
  */
 
-const DEFAULT_MODULES = { core: true, fuel: false };
+const DEFAULT_MODULES = { core: true, fuel: false, dispatch: false };
 
 let cached = null;
 let pending = null;
