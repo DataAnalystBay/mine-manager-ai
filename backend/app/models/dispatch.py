@@ -129,6 +129,9 @@ class DispatchSettings(_Tenant, _Timestamps, Base):
     radio_match_window_min = Column(Integer, nullable=False, default=5)
 
     report_approval_minutes = Column(Integer, nullable=False, default=30)
+    # Roles that may approve or return the shift report (open question D8).
+    # Null = the default: Superintendent and above. Added by DM3b.
+    report_approver_roles = Column(JSON, nullable=True)
 
     morning_email_enabled = Column(Boolean, nullable=False, default=False)
     morning_email_time = Column(String(5), nullable=False, default="08:15")

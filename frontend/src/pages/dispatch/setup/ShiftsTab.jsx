@@ -11,7 +11,7 @@ import {
 } from "../../../api/dispatchApi";
 import { Check, CmdButton, DetailPanel, Field } from "../components/ui";
 import useDispatchText from "../useDispatchText";
-import { ALERT_PEOPLE, hhmm, toInput, toNumber, useLoad } from "./helpers";
+import { ALERT_PEOPLE, REPORT_APPROVERS, hhmm, toInput, toNumber, useLoad } from "./helpers";
 
 /* 08 Setup · Shifts, crews and the shift rules (settings). */
 
@@ -168,6 +168,7 @@ function SettingsForm({ settings, onCancel, onSaved }) {
   const { d, errorText } = useDispatchText();
   const [form, setForm] = useState({
     report_approval_minutes: toInput(settings.report_approval_minutes),
+    report_approver_roles: settings.report_approver_roles || REPORT_APPROVERS,
     morning_email_enabled: settings.morning_email_enabled,
     morning_email_time: settings.morning_email_time,
     morning_email_roles: settings.morning_email_roles || [],
@@ -182,6 +183,8 @@ function SettingsForm({ settings, onCancel, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }));
+  const toggleApprover = (role) => (on) =>
+    set("report_approver_roles")(on ? [...form.report_approver_roles, role] : form.report_approver_roles.filter((r) => r !== role));
   const toggleRole = (role) => (on) =>
     set("morning_email_roles")(on ? [...form.morning_email_roles, role] : form.morning_email_roles.filter((r) => r !== role));
 
@@ -191,6 +194,7 @@ function SettingsForm({ settings, onCancel, onSaved }) {
     try {
       await updateSettings({
         report_approval_minutes: toNumber(form.report_approval_minutes),
+        report_approver_roles: form.report_approver_roles,
         morning_email_enabled: form.morning_email_enabled,
         morning_email_time: form.morning_email_time,
         morning_email_roles: form.morning_email_roles,
@@ -230,6 +234,16 @@ function SettingsForm({ settings, onCancel, onSaved }) {
       closeLabel={d("common.close")}
     >
       {numberField("report_approval_minutes", d("settings.reportApprovalMinutes"), { min: 5, max: 720 })}
+      <fieldset className="dp-field" style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="dp-field__label">{d("settings.approverRoles")}</legend>
+        <div className="dp-checks">
+          {REPORT_APPROVERS.map((role) => (
+            <Check key={role} label={d(`settings.approvers.${role}`)} checked={form.report_approver_roles.includes(role)}
+              onChange={toggleApprover(role)} />
+          ))}
+        </div>
+        <span className="dp-field__hint">{d("settings.approverHint")}</span>
+      </fieldset>
       <Check label={d("settings.morningEmailEnabled")} checked={form.morning_email_enabled} onChange={set("morning_email_enabled")} />
       <Field label={d("settings.morningEmailTime")}>
         {(props) => (
@@ -358,7 +372,12 @@ export default function ShiftsTab({ reloadKey, isAdmin, panel, setPanel, onSaved
             <div className="dp-card__body">
               <dl className="dp-kv">
                 <dt>{d("settings.reportApproval")}</dt>
-                <dd>{d("settings.reportApprovalValue", { minutes: settings.report_approval_minutes })}</dd>
+                <dd>
+                  {d("settings.reportApproversValue", {
+                    roles: (settings.report_approver_roles || REPORT_APPROVERS).map((r) => d(`settings.approvers.${r}`)).join(", "),
+                    minutes: settings.report_approval_minutes,
+                  })}
+                </dd>
                 <dt>{d("settings.morningEmail")}</dt>
                 <dd>
                   {settings.morning_email_enabled

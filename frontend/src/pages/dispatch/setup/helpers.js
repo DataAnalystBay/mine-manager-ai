@@ -82,4 +82,6 @@ export const ALERT_PEOPLE = [
   "safety officer",
 ];
 export const ALERT_CHANNELS = ["board", "sound", "email", "sms"];
+// Roles that can approve the shift report (decision D8, kept in Setup).
+export const REPORT_APPROVERS = ["superintendent", "mine manager", "general manager", "administrator"];
 export const SEVERITY_TONE = { critical: "bad", warning: "warn", info: "info", watch: undefined };

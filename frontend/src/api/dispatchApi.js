@@ -158,6 +158,22 @@ export const saveImportAliases = (id, matches) => data(client.post(`/dispatch/im
 export const commitImport = (id) => data(client.post(`/dispatch/imports/${id}/commit`, null, { timeout: 120000 }));
 export const undoImport = (id) => data(client.post(`/dispatch/imports/${id}/undo`, null, { timeout: 120000 }));
 
+/* Shift report, handover notes, alerts (board 07, D4) -------- */
+
+export const getShiftReport = (shiftId) => data(client.get(`/dispatch/shifts/${shiftId}/report`));
+export const approveShiftReport = (shiftId) =>
+  data(client.post(`/dispatch/shifts/${shiftId}/report/approve`, { confirmed: true }));
+export const returnShiftReport = (shiftId, reason) =>
+  data(client.post(`/dispatch/shifts/${shiftId}/report/return`, { reason }));
+export const emailShiftReport = (shiftId, dryRun) =>
+  data(client.post(`/dispatch/shifts/${shiftId}/report/email`, { dry_run: dryRun }, { timeout: 60000 }));
+export const listHandoverNotes = (shiftId) => data(client.get(`/dispatch/shifts/${shiftId}/handover-notes`));
+export const addHandoverNote = (shiftId, body) => data(client.post(`/dispatch/shifts/${shiftId}/handover-notes`, body));
+export const listAlerts = (params) => data(client.get("/dispatch/alerts", { params }));
+export const acknowledgeAlert = (id) => data(client.post(`/dispatch/alerts/${id}/ack`));
+export const previewMorningEmail = () => data(client.get("/dispatch/email/morning/preview"));
+export const getEmailLog = () => data(client.get("/dispatch/email/log"));
+
 /* Files ------------------------------------------------------ */
 
 // Download a file the API builds (Excel), with the sign-in header.
@@ -175,5 +191,7 @@ export async function downloadFile(path, params, filename) {
 
 export const downloadTripsExcel = (params, filename) => downloadFile("/dispatch/trips/export.xlsx", params, filename);
 export const downloadDelaysExcel = (params, filename) => downloadFile("/dispatch/delays/export.xlsx", params, filename);
+export const downloadReportPdf = (shiftId, filename) => downloadFile(`/dispatch/shifts/${shiftId}/report.pdf`, {}, filename);
+export const downloadReportExcel = (shiftId, filename) => downloadFile(`/dispatch/shifts/${shiftId}/report.xlsx`, {}, filename);
 export const downloadImportTemplate = (dataset) =>
   downloadFile(`/dispatch/imports/template/${dataset}`, {}, `dispatch_${dataset}_template.xlsx`);

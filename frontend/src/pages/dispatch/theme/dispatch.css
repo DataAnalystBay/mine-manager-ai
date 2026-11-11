@@ -1102,6 +1102,17 @@ main:has(.dispatch-root[data-theme="dark"]) {
   background: var(--selbg);
 }
 
+/* 07: email preview, drawn in a sandboxed frame (no scripts, no links followed). */
+.dp-mail-preview {
+  width: 100%;
+  min-height: 240px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  color-scheme: light;
+}
+
 /* Printing the shift plan: the page content only. */
 @media print {
   body:has(.dispatch-root) nav,

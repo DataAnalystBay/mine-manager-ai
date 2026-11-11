@@ -43,6 +43,7 @@ from app.schemas.dispatch_records import (
 )
 from app.services.audit_log_service import log_audit
 from app.services.dispatch import (
+    alert_service,
     assignment_service,
     delay_service,
     export_service,
@@ -71,6 +72,12 @@ def _audit(db: Session, user: User, action: str, entity_type: str, entity_id, na
         )
     except Exception:  # an audit failure must not undo a saved record
         logger.exception("Audit log failed for %s %s", action, entity_id)
+
+
+def _after_write(db: Session, tenant: dict) -> None:
+    """Re-check the alert rules after a write (D4). Never undoes the write."""
+
+    alert_service.evaluate_quietly(db, tenant, utc_now())
 
 
 # ------------------------------------------------------------
@@ -230,6 +237,7 @@ def publish_plan(
 ):
     result = plan_service.publish(db, tenant, plan_id, current_user, utc_now())
     db.commit()
+    _after_write(db, tenant)
     plan = result["plan"]
     _audit(db, current_user, "PUBLISH_DISPATCH_PLAN", "DISPATCH_PLAN", plan.id, f"Shift {plan.shift_id} v{plan.version}",
            f"Published with {len(result['checks']['warnings'])} warnings")
@@ -294,6 +302,7 @@ def move_truck(
         data.at or utc_now(), data.reason,
     )
     db.commit()
+    _after_write(db, tenant)
     code = db.query(Equipment.code).filter_by(**scope(tenant), id=data.truck_equipment_id).scalar()
     _audit(db, current_user, "MOVE_DISPATCH_TRUCK", "DISPATCH_ASSIGNMENT", row.id, code or "truck",
            f"To loader {data.loader_equipment_id}: {data.reason or 'no reason given'}")
@@ -383,6 +392,7 @@ def add_trip(
         route_id=data.route_id, driver_name=data.driver_name, note=data.note,
     )
     db.commit()
+    _after_write(db, tenant)
     return _trip_response(db, tenant, trip)
 
 
@@ -406,6 +416,7 @@ def close_trip(
 ):
     trip = trip_service.close_trip(db, tenant, trip_id, utc_now(), data.dumped_at, data.confirm)
     db.commit()
+    _after_write(db, tenant)
     return _trip_response(db, tenant, trip)
 
 
@@ -419,6 +430,7 @@ def correct_trip(
 ):
     trip = trip_service.correct_trip(db, tenant, trip_id, data, current_user)
     db.commit()
+    _after_write(db, tenant)
     _audit(db, current_user, "VOID_DISPATCH_TRIP" if data.void else "CORRECT_DISPATCH_TRIP", "DISPATCH_TRIP",
            trip.id, f"Trip {trip.seq}", data.reason)
     return _trip_response(db, tenant, trip)
@@ -434,6 +446,7 @@ def mark_reviewed(
 ):
     trip = trip_service.mark_reviewed(db, tenant, trip_id, current_user, data.note)
     db.commit()
+    _after_write(db, tenant)
     return _trip_response(db, tenant, trip)
 
 
@@ -509,6 +522,7 @@ def add_delay(
         source="dispatcher_radio", user=current_user,
     )
     db.commit()
+    _after_write(db, tenant)
     return [_delay_response(db, tenant, r) for r in rows]
 
 
@@ -522,6 +536,7 @@ def end_delay(
 ):
     row = delay_service.end_delay(db, tenant, delay_id, data.ended_at or utc_now())
     db.commit()
+    _after_write(db, tenant)
     return _delay_response(db, tenant, row)
 
 
@@ -535,6 +550,7 @@ def correct_delay(
 ):
     row = delay_service.correct_delay(db, tenant, delay_id, data, current_user)
     db.commit()
+    _after_write(db, tenant)
     _audit(db, current_user, "VOID_DISPATCH_DELAY" if data.void else "CORRECT_DISPATCH_DELAY", "DISPATCH_DELAY",
            row.id, f"Delay {row.id}", data.reason)
     return _delay_response(db, tenant, row)
@@ -572,6 +588,7 @@ def maintenance_ack(
 ):
     row = delay_service.maintenance_ack(db, tenant, delay_id, data.by_name, data.expected_ready_at, utc_now())
     db.commit()
+    _after_write(db, tenant)
     return _delay_response(db, tenant, row)
 
 
@@ -606,7 +623,9 @@ def sync(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_dispatch_recorder),
 ):
-    return sync_service.process(db, tenant, data, current_user, utc_now())
+    result = sync_service.process(db, tenant, data, current_user, utc_now())
+    _after_write(db, tenant)
+    return result
 
 
 @router.get("/phone/conflicts")

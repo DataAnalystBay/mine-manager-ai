@@ -132,6 +132,9 @@ def load_migration(filename: str):
 # Migration DM1 matches the models
 # ------------------------------------------------------------------
 
+# Columns later migrations add to DM1 tables (checked in their own tests).
+LATER_COLUMNS = {"dispatch_settings": {"report_approver_roles"}}  # DM3b c5e7a9b1d3f6
+
 class MigrationTests(unittest.TestCase):
     def test_dm1_creates_the_model_tables_and_downgrade_removes_them(self):
         migration = load_migration("f7c9e1a3b5d8_dispatch_foundation.py")
@@ -146,9 +149,10 @@ class MigrationTests(unittest.TestCase):
         for name in DISPATCH_TABLES:
             model = Base.metadata.tables[name]
             migrated = {c["name"]: c for c in inspector.get_columns(name)}
-            self.assertEqual(set(migrated), {c.name for c in model.columns}, name)
+            later = LATER_COLUMNS.get(name, set())
+            self.assertEqual(set(migrated), {c.name for c in model.columns} - later, name)
             for column in model.columns:
-                if column.primary_key:
+                if column.primary_key or column.name in later:
                     continue
                 self.assertEqual(migrated[column.name]["nullable"], column.nullable, f"{name}.{column.name}")
 

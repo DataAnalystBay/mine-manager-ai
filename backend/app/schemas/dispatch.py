@@ -18,6 +18,10 @@ PointStatus = Literal["active", "preparing", "inactive"]
 DelayCategory = Literal["technical", "operating", "planned"]
 AlertSeverity = Literal["critical", "warning", "info", "watch"]
 
+# Roles that can be chosen to approve the shift report (Setup, D8).
+# Null in the settings row means all of them (Superintendent and above).
+REPORT_APPROVER_CHOICES = ("superintendent", "mine manager", "general manager", "administrator")
+
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -50,6 +54,7 @@ class SettingsResponse(_Orm):
     min_load_interval_min: float
     radio_match_window_min: int
     report_approval_minutes: int
+    report_approver_roles: Optional[list[str]] = None
     morning_email_enabled: bool
     morning_email_time: str
     morning_email_roles: Optional[list[str]] = None
@@ -66,6 +71,8 @@ class SettingsUpdate(BaseModel):
     min_load_interval_min: Optional[float] = Field(default=None, gt=0, le=60)
     radio_match_window_min: Optional[int] = Field(default=None, ge=1, le=60)
     report_approval_minutes: Optional[int] = Field(default=None, ge=5, le=720)
+    # Who may approve or return the shift report (D8); an empty list is refused.
+    report_approver_roles: Optional[list[str]] = None
     morning_email_enabled: Optional[bool] = None
     morning_email_time: Optional[str] = None
     morning_email_roles: Optional[list[str]] = None
@@ -100,6 +107,18 @@ class SettingsUpdate(BaseModel):
         unknown = sorted(set(value) - set(ALERT_RECIPIENTS))
         if unknown:
             raise ValueError(f"Unknown roles: {', '.join(unknown)}")
+        return list(dict.fromkeys(value))
+
+    @field_validator("report_approver_roles")
+    @classmethod
+    def approver_roles(cls, value: Optional[list[str]]) -> Optional[list[str]]:
+        if value is None:
+            return value
+        unknown = sorted(set(value) - set(REPORT_APPROVER_CHOICES))
+        if unknown:
+            raise ValueError(f"Unknown roles: {', '.join(unknown)}")
+        if not value:
+            raise ValueError("Choose at least one role that approves the shift report")
         return list(dict.fromkeys(value))
 
 

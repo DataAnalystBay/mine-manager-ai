@@ -7,6 +7,7 @@
  */
 
 import { dispatchTranslationsD3 } from "./dispatchTranslationsD3";
+import { dispatchTranslationsD4 } from "./dispatchTranslationsD4";
 
 const EN = {
   module: {
@@ -793,6 +794,6 @@ function merge(base, extra) {
 }
 
 export const dispatchTranslations = {
-  EN: merge(EN, dispatchTranslationsD3.EN),
-  MN: merge(MN, dispatchTranslationsD3.MN),
+  EN: merge(merge(EN, dispatchTranslationsD3.EN), dispatchTranslationsD4.EN),
+  MN: merge(merge(MN, dispatchTranslationsD3.MN), dispatchTranslationsD4.MN),
 };

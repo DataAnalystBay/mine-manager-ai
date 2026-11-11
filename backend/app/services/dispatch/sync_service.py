@@ -255,7 +255,22 @@ def _apply(db, tenant, op: SyncOp, device_id, user, offset: Optional[timedelta],
         return _apply_delay_end(db, tenant, op, device_id, user, when)
     if op.type == "conflict.resolve":
         return _apply_conflict_resolve(db, tenant, op, user, now)
+    if op.type == "shift.close":
+        return _apply_shift_close(db, tenant, op, device_id, user, when)
     raise error("op_not_available", f"{op.type} is not available yet")
+
+
+def _apply_shift_close(db, tenant, op: SyncOp, device_id: str, user, when: datetime) -> dict:
+    """The checker's end-of-shift counts (phone M3). A difference is reported, never "fixed"."""
+
+    from app.services.dispatch import report_service
+
+    row, mismatch = report_service.add_close(
+        db, tenant, loader_id=_int(op.payload, "loader_equipment_id"), counts=op.payload.get("counts") or {},
+        confirmed=bool(op.payload.get("confirmed")), user=user, when=when, device_id=device_id,
+        client_uuid=op.client_uuid, note=op.payload.get("handover_note"),
+    )
+    return {"result": "accepted", "record": {"type": "shift_close", "id": row.id}, "mismatch": mismatch}
 
 
 def process(db: Session, tenant: dict, request: SyncRequest, user, now: datetime) -> dict:

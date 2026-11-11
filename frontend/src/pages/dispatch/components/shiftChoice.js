@@ -55,6 +55,8 @@ export function useShiftChoice(prefer = "current") {
     if (chosen) return chosen;
     const current = shifts.findIndex((s) => s.is_current);
     if (prefer === "next" && current >= 0 && shifts[current + 1]) return shifts[current + 1];
+    // 07 opens on the shift that ended last: the one to approve.
+    if (prefer === "previous" && current > 0) return shifts[current - 1];
     return shifts[current >= 0 ? current : 0];
   }, [state, asked, prefer]);
 
@@ -73,5 +75,5 @@ export function shiftLabel(shift, zone, d, { markNow = true } = {}) {
   const crew = shift.crew_name ? ` · ${shift.crew_name}` : "";
   const now = markNow && shift.is_current ? ` · ${d("shift.now")}` : "";
   const name = (d("common.lang") === "en" && shift.pattern_name_en) || shift.pattern_name || shift.pattern_code;
-  return `${name} ·${mdhm(shift.starts_at, zone)} – ${hm(shift.ends_at, zone)}${crew}${now}`;
+  return `${name} · ${mdhm(shift.starts_at, zone)} – ${hm(shift.ends_at, zone)}${crew}${now}`;
 }

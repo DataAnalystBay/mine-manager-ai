@@ -35,7 +35,7 @@ from app.models.dispatch_records import (
 )
 from app.models.equipment import Equipment
 from app.schemas.dispatch_records import DelayCorrection
-from app.services.dispatch import plan_service, rules, shift_service, trip_service
+from app.services.dispatch import plan_service, report_marks, rules, shift_service, trip_service
 from app.services.dispatch.common import as_utc, error, iso, scope, user_name
 
 
@@ -129,6 +129,8 @@ def start_delay(
         db.add(row)
         rows.append(row)
     db.flush()
+    for row in rows:
+        report_marks.mark_changed(db, tenant, shift.id, "delay", row.id)
     for equipment_id in ids:
         trip_service.recompute_cycles(db, tenant, shift.id, equipment_id)
     return rows
@@ -145,6 +147,7 @@ def end_delay(db: Session, tenant: dict, delay_id: int, ended_at: datetime) -> D
         raise error("delay_end_before_start", "A delay cannot end before it starts")
     row.ended_at = ended_at
     db.flush()
+    report_marks.mark_changed(db, tenant, row.shift_id, "delay", row.id)
     trip_service.recompute_cycles(db, tenant, row.shift_id, row.equipment_id)
     return row
 
@@ -158,11 +161,15 @@ def _snapshot(row: DispatchDelay) -> dict:
 
 
 def _revise(db: Session, tenant: dict, row: DispatchDelay, before: dict, reason: str, user, channel: str) -> None:
-    db.add(DispatchDelayRevision(
+    revision = DispatchDelayRevision(
         **scope(tenant), delay_id=row.id, reason=reason, before=before, after=_snapshot(row),
         changed_by_user_id=getattr(user, "id", None), changed_by_name=user_name(user), channel=channel,
-    ))
+    )
+    db.add(revision)
     db.flush()
+    # A change to an approved shift is listed beside the frozen report (D4).
+    for shift_id in dict.fromkeys((before.get("shift_id"), row.shift_id)):
+        report_marks.mark_changed(db, tenant, shift_id, "delay", row.id, revision.id)
 
 
 def correct_delay(db: Session, tenant: dict, delay_id: int, data: DelayCorrection, user, channel: str = "web") -> DispatchDelay:

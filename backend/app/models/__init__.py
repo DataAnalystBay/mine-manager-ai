@@ -58,6 +58,13 @@ from app.models.dispatch_records import (
     DispatchTripRevision,
 )
 from app.models.dispatch_imports import DispatchImportAlias, DispatchImportBatch
+from app.models.dispatch_reports import (
+    DispatchAlert,
+    DispatchEmailLog,
+    DispatchHandoverNote,
+    DispatchShiftClose,
+    DispatchShiftReport,
+)
 
 
 __all__ = [
@@ -91,6 +98,7 @@ __all__ = [
 ]
 
 __all__ += [
+    "DispatchAlert",
     "DispatchAlertRule",
     "DispatchAssignment",
     "DispatchCrew",
@@ -98,6 +106,8 @@ __all__ += [
     "DispatchDelayReason",
     "DispatchDelayRevision",
     "DispatchDevice",
+    "DispatchEmailLog",
+    "DispatchHandoverNote",
     "DispatchImportAlias",
     "DispatchImportBatch",
     "DispatchLoadFactor",
@@ -109,8 +119,10 @@ __all__ += [
     "DispatchRoute",
     "DispatchSettings",
     "DispatchShift",
+    "DispatchShiftClose",
     "DispatchShiftPattern",
     "DispatchShiftPlan",
+    "DispatchShiftReport",
     "DispatchSyncConflict",
     "DispatchSyncOp",
     "DispatchTrip",

@@ -24,7 +24,7 @@ from app.models.dispatch import DispatchMaterial, DispatchPoint, DispatchRoute
 from app.models.dispatch_records import DispatchDelay, DispatchShift, DispatchTrip, DispatchTripRevision
 from app.models.equipment import Equipment
 from app.schemas.dispatch_records import TripCorrection
-from app.services.dispatch import assignment_service, plan_service, rules, setup_service, shift_service
+from app.services.dispatch import assignment_service, plan_service, report_marks, rules, setup_service, shift_service
 from app.services.dispatch.common import as_utc, error, iso, local_date, num, scope, user_name
 from app.services.dispatch.defaults import ensure_settings
 
@@ -249,6 +249,7 @@ def add_trip(
 
     if shift.status == "approved" and rules.FLAG_AFTER_APPROVAL not in trip.flags:
         trip.flags = [*trip.flags, rules.FLAG_AFTER_APPROVAL]
+        report_marks.mark_changed(db, tenant, shift.id, "trip", trip.id)
     trip.flags = _check_flags(db, tenant, trip, settings)
     if rules.needs_review(trip.flags):
         trip.status = "needs_review"
@@ -298,11 +299,15 @@ def _snapshot(trip: DispatchTrip) -> dict:
 
 
 def add_revision(db: Session, tenant: dict, trip: DispatchTrip, before: dict, reason: str, user, channel: str = "web") -> None:
-    db.add(DispatchTripRevision(
+    revision = DispatchTripRevision(
         **scope(tenant), trip_id=trip.id, reason=reason, before=before, after=_snapshot(trip),
         changed_by_user_id=getattr(user, "id", None), changed_by_name=user_name(user), channel=channel,
-    ))
+    )
+    db.add(revision)
     db.flush()
+    # A change to an approved shift is listed beside the frozen report (D4).
+    for shift_id in dict.fromkeys((before.get("shift_id"), trip.shift_id)):
+        report_marks.mark_changed(db, tenant, shift_id, "trip", trip.id, revision.id)
 
 
 def void_trip(db: Session, tenant: dict, trip: DispatchTrip, reason: str, user, channel: str = "web") -> DispatchTrip:

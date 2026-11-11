@@ -27,6 +27,7 @@ import { canApproveDispatch, canDispatch, isDispatcher } from "../../utils/dispa
 import { Check, Chip, CmdButton, CommandBar, DetailPanel, DispatchPage, Field, MessageBar, PivotTabs } from "./components/ui";
 import ShiftPicker from "./components/ShiftPicker";
 import { useShiftChoice } from "./components/shiftChoice";
+import AlertList from "./components/AlertList";
 import useDispatchText from "./useDispatchText";
 import { useLoad } from "./setup/helpers";
 import { hm, nowInShift, timeInShift } from "./siteTime";
@@ -606,6 +607,7 @@ function DispatchDelays() {
   } else {
     side = (
       <>
+        <AlertList shiftId={shift?.id} zone={zone} canAck={canEdit} reloadKey={reloadKey} />
         <ControllableCard computed={computed} />
         <MaintenanceCard rows={items} zone={zone} />
       </>

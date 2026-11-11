@@ -66,6 +66,9 @@ RECORD_TABLES = (
     "dispatch_assignments", "dispatch_trips", "dispatch_trip_events", "dispatch_trip_revisions", "dispatch_delays",
     "dispatch_delay_revisions", "dispatch_devices", "dispatch_sync_ops", "dispatch_sync_conflicts",
 )
+REPORT_TABLES = (
+    "dispatch_shift_closes", "dispatch_handover_notes", "dispatch_shift_reports", "dispatch_alerts", "dispatch_email_log",
+)
 BASE_TABLES = (
     "public.companies", "public.users", "public.audit_logs", "company_settings", "mine_settings",
     "mine_modules", "equipment",
@@ -196,7 +199,8 @@ class DispatchApiCase(unittest.TestCase):
     """A fresh database per test, with the fluorspar sample set up."""
 
     def setUp(self):
-        self.engine = make_engine(BASE_TABLES + SETUP_TABLES + RECORD_TABLES)
+        # D4 tables too: writes now re-check the alert rules.
+        self.engine = make_engine(BASE_TABLES + SETUP_TABLES + RECORD_TABLES + REPORT_TABLES)
         self.Session = sessionmaker(bind=self.engine)
         self.clock = {"now": at(380)}  # 14:20 local
         self.current = {"user": person("Administrator")}

@@ -17,7 +17,7 @@ from app.auth.dependencies import require_dispatch_approver
 from app.database import get_db
 from app.models.user import User
 from app.services.audit_log_service import log_audit
-from app.services.dispatch import import_service
+from app.services.dispatch import alert_service, import_service
 from app.services.dispatch.common import utc_now
 from app.services.module_license_service import require_module
 
@@ -154,6 +154,7 @@ def import_commit(
 ):
     batch = import_service.get_batch(db, tenant, batch_id)
     summary = import_service.commit(db, tenant, batch, current_user, utc_now())
+    alert_service.evaluate_quietly(db, tenant, utc_now())
     _audit(
         db, current_user, "IMPORT_DISPATCH_RECORDS", batch.id, batch.filename,
         f"{batch.dataset}: {summary['imported']} imported, {summary.get('needs_review', 0)} to review, "
@@ -171,5 +172,6 @@ def import_undo(
 ):
     batch = import_service.get_batch(db, tenant, batch_id)
     count = import_service.undo(db, tenant, batch, current_user, utc_now())
+    alert_service.evaluate_quietly(db, tenant, utc_now())
     _audit(db, current_user, "UNDO_DISPATCH_IMPORT", batch.id, batch.filename, f"Undid {batch.dataset}: {count} records")
     return {**import_service.serialize_batch(batch), "undone": count}

@@ -176,6 +176,33 @@ class MaintenanceAck(BaseModel):
 
 
 # ------------------------------------------------------------
+# Shift report, handover notes, alerts (Phase D4)
+# ------------------------------------------------------------
+
+class ReportApprove(BaseModel):
+    # The supervisor ticks "counts and notes checked" (board 07).
+    confirmed: bool = False
+
+
+class ReportReturn(BaseModel):
+    reason: str = Field(min_length=3, max_length=1000)
+
+    _reason = field_validator("reason")(lambda v: _required(v, "Reason"))
+
+
+class ReportEmail(BaseModel):
+    # True: build the message and recipients, send nothing.
+    dry_run: bool = True
+
+
+class HandoverNoteCreate(BaseModel):
+    text: str = Field(min_length=2, max_length=2000)
+    equipment_id: Optional[int] = None
+
+    _text = field_validator("text")(lambda v: _required(v, "Note"))
+
+
+# ------------------------------------------------------------
 # Phone sync
 # ------------------------------------------------------------
 

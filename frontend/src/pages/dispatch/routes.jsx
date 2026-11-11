@@ -1,6 +1,14 @@
 import { Route } from "react-router-dom";
 
-import { DispatchDelays, DispatchHome, DispatchImport, DispatchPlan, DispatchSetup, DispatchTrips } from "./lazyPages";
+import {
+  DispatchDelays,
+  DispatchHome,
+  DispatchImport,
+  DispatchPlan,
+  DispatchReport,
+  DispatchSetup,
+  DispatchTrips,
+} from "./lazyPages";
 
 /*
  * Mine Dispatch routes, kept out of App.jsx so Fuel and Dispatch
@@ -18,6 +26,7 @@ export function dispatchAppRoutes() {
       <Route path="dispatch/trips" element={<DispatchTrips />} />
       <Route path="dispatch/delays" element={<DispatchDelays />} />
       <Route path="dispatch/import" element={<DispatchImport />} />
+      <Route path="dispatch/report" element={<DispatchReport />} />
       <Route path="dispatch/setup" element={<DispatchSetup />} />
     </>
   );

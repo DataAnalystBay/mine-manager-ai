@@ -2,6 +2,7 @@ import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import PauseCircleOutlinedIcon from "@mui/icons-material/PauseCircleOutlined";
+import SummarizeOutlinedIcon from "@mui/icons-material/SummarizeOutlined";
 import TuneIcon from "@mui/icons-material/Tune";
 
 /*
@@ -35,6 +36,12 @@ const dispatchNavItems = [
     labelKey: "dispatch.nav.delays",
     path: "/app/dispatch/delays",
     icon: PauseCircleOutlinedIcon,
+  },
+  {
+    labelKey: "dispatch.nav.report",
+    path: "/app/dispatch/report",
+    icon: SummarizeOutlinedIcon,
+    sectionKey: "dispatch.nav.analysis",
   },
   {
     labelKey: "dispatch.nav.setupPage",
