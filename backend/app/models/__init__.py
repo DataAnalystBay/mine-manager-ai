@@ -41,6 +41,22 @@ from app.models.dispatch import (
     DispatchSettings,
     DispatchShiftPattern,
 )
+from app.models.dispatch_records import (
+    DispatchAssignment,
+    DispatchDelay,
+    DispatchDelayRevision,
+    DispatchDevice,
+    DispatchPlanItem,
+    DispatchPlanLoader,
+    DispatchPlanTruck,
+    DispatchShift,
+    DispatchShiftPlan,
+    DispatchSyncConflict,
+    DispatchSyncOp,
+    DispatchTrip,
+    DispatchTripEvent,
+    DispatchTripRevision,
+)
 
 
 __all__ = [
@@ -75,12 +91,26 @@ __all__ = [
 
 __all__ += [
     "DispatchAlertRule",
+    "DispatchAssignment",
     "DispatchCrew",
+    "DispatchDelay",
     "DispatchDelayReason",
+    "DispatchDelayRevision",
+    "DispatchDevice",
     "DispatchLoadFactor",
     "DispatchMaterial",
+    "DispatchPlanItem",
+    "DispatchPlanLoader",
+    "DispatchPlanTruck",
     "DispatchPoint",
     "DispatchRoute",
     "DispatchSettings",
+    "DispatchShift",
     "DispatchShiftPattern",
+    "DispatchShiftPlan",
+    "DispatchSyncConflict",
+    "DispatchSyncOp",
+    "DispatchTrip",
+    "DispatchTripEvent",
+    "DispatchTripRevision",
 ]

@@ -196,3 +196,192 @@ def plan_so_far(planned_total: float, elapsed_working_min: float, total_working_
         return None
     share = min(max(elapsed_working_min, 0.0), total_working_min) / total_working_min
     return planned_total * share
+
+
+# ------------------------------------------------------------
+# Delay minutes (one machine)
+# ------------------------------------------------------------
+
+@dataclass(frozen=True)
+class DelaySpan:
+    start: datetime
+    end: Optional[datetime]  # None = still running
+    category: str
+
+
+# When delays overlap on one machine, each minute counts once.
+CATEGORY_PRIORITY = ("technical", "planned", "operating")
+
+
+def _merge(spans: list[tuple[datetime, datetime]]) -> list[tuple[datetime, datetime]]:
+    merged: list[tuple[datetime, datetime]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _subtract(span: tuple[datetime, datetime], taken: list[tuple[datetime, datetime]]):
+    pieces = [span]
+    for cut_start, cut_end in taken:
+        next_pieces = []
+        for start, end in pieces:
+            if cut_end <= start or cut_start >= end:
+                next_pieces.append((start, end))
+                continue
+            if start < cut_start:
+                next_pieces.append((start, cut_start))
+            if cut_end < end:
+                next_pieces.append((cut_end, end))
+        pieces = next_pieces
+    return pieces
+
+
+def allocate_delay_minutes(
+    spans: Iterable[DelaySpan],
+    window_start: datetime,
+    window_end: datetime,
+) -> dict[str, float]:
+    """
+    Minutes per category for one machine inside a time window. Delays
+    are clipped to the window, a running delay runs to the window's end,
+    and overlapping time counts once (technical, then planned, then
+    operating).
+    """
+
+    result = {category: 0.0 for category in CATEGORY_PRIORITY}
+    spans = list(spans)
+    taken: list[tuple[datetime, datetime]] = []
+    for category in CATEGORY_PRIORITY:
+        clipped = []
+        for span in spans:
+            if span.category != category:
+                continue
+            start = max(span.start, window_start)
+            end = min(span.end or window_end, window_end)
+            if end > start:
+                clipped.append((start, end))
+        for piece in _merge(clipped):
+            for start, end in _subtract(piece, taken):
+                result[category] += (end - start).total_seconds() / 60.0
+                taken = _merge(taken + [(start, end)])
+    return result
+
+
+# ------------------------------------------------------------
+# Computed delays: waiting for trucks, queue (decision T8)
+# ------------------------------------------------------------
+
+def excavator_waiting_minutes(load_times: Sequence[datetime], load_time_min: Optional[float]) -> Optional[float]:
+    """
+    Minutes an excavator waited for trucks: the gaps between its
+    consecutive loads beyond the time one load takes. Measured from
+    the load log. None when the load time is unknown.
+    """
+
+    if load_time_min is None:
+        return None
+    return sum(max(0.0, gap - load_time_min) for gap in load_to_load_cycles(load_times))
+
+
+def median(values: Sequence[float]) -> Optional[float]:
+    if not values:
+        return None
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) / 2.0
+
+
+# Cycles needed before a route's own median replaces its set minimum.
+MIN_REFERENCE_CYCLES = 5
+
+
+def reference_cycle(cycles: Sequence[float], route_min: Optional[float]) -> Optional[float]:
+    """
+    A route's cycle without queue: the median of its observed cycles
+    once there are enough, otherwise the route's set minimum.
+    """
+
+    if len(cycles) >= MIN_REFERENCE_CYCLES:
+        return median(cycles)
+    return route_min
+
+
+def estimated_queue_minutes(
+    cycle_min: Optional[float],
+    reference_min: Optional[float],
+    excavator_was_idle: bool,
+) -> float:
+    """
+    Decision T8: a truck's queue is max(0, cycle − reference), counted
+    only while the excavator had no idle gap (if the excavator was
+    waiting, nobody was queueing). Always shown as an estimate ("≈")
+    unless driver-phone or GPS events measure it.
+    """
+
+    if cycle_min is None or reference_min is None or excavator_was_idle:
+        return 0.0
+    return max(0.0, cycle_min - reference_min)
+
+
+# ------------------------------------------------------------
+# Trip checks
+# ------------------------------------------------------------
+
+FLAG_POSSIBLE_DUPLICATE = "possible_duplicate"
+FLAG_CYCLE_BELOW_MIN = "cycle_below_min"
+FLAG_CYCLE_ABOVE_MAX = "cycle_above_max"
+FLAG_ASSIGNMENT_MISMATCH = "assignment_mismatch"
+FLAG_NOT_IN_PLAN = "not_in_plan"
+FLAG_EQUIPMENT_IN_DELAY = "equipment_in_delay"
+FLAG_AFTER_APPROVAL = "after_approval"
+FLAG_NO_LOAD_FACTOR = "no_load_factor"
+FLAG_CLOCK_ADJUSTED = "clock_adjusted"
+FLAG_OVERLAP = "overlap"
+
+# Flags that send a record to the Review tab. no_load_factor and
+# clock_adjusted are shown but do not need a person to check the trip.
+REVIEW_FLAGS = frozenset({
+    FLAG_POSSIBLE_DUPLICATE,
+    FLAG_CYCLE_BELOW_MIN,
+    FLAG_CYCLE_ABOVE_MAX,
+    FLAG_ASSIGNMENT_MISMATCH,
+    FLAG_NOT_IN_PLAN,
+    FLAG_EQUIPMENT_IN_DELAY,
+    FLAG_AFTER_APPROVAL,
+    FLAG_OVERLAP,
+})
+
+
+def needs_review(flags: Iterable[str]) -> bool:
+    return any(flag in REVIEW_FLAGS for flag in flags)
+
+
+def cycle_flag(
+    cycle_min: Optional[float],
+    route_min: Optional[float],
+    route_max: Optional[float],
+    spans_delay: bool = False,
+) -> Optional[str]:
+    """
+    A load-to-load cycle outside the route's limits. A cycle containing
+    a recorded delay is expected to be long, so it is not flagged.
+    """
+
+    if cycle_min is None or spans_delay:
+        return None
+    if route_min is not None and cycle_min < route_min:
+        return FLAG_CYCLE_BELOW_MIN
+    if route_max is not None and cycle_min > route_max:
+        return FLAG_CYCLE_ABOVE_MAX
+    return None
+
+
+def is_possible_duplicate(minutes_since_previous: Optional[float], interval_min: float) -> bool:
+    """Same truck at the same loader sooner than the shortest load time."""
+
+    return minutes_since_previous is not None and minutes_since_previous < interval_min
