@@ -61,6 +61,13 @@ TABLES = (
     "mine_settings",
     "mine_modules",
     "equipment",
+    # Switching Dispatch on also creates its default setup (Phase D1).
+    "dispatch_settings",
+    "dispatch_shift_patterns",
+    "dispatch_crews",
+    "dispatch_materials",
+    "dispatch_delay_reasons",
+    "dispatch_alert_rules",
 )
 
 

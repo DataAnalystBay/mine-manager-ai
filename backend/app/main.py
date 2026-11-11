@@ -11,6 +11,7 @@ from app import models
 from app.database import engine
 from app.routers import reports
 from app.services.module_license_service import require_core_module
+from app.routers.dispatch import routers as dispatch_routers
 from app.routers import (
     ai,
     analytics,
@@ -362,6 +363,11 @@ app.include_router(fuel_analysis.router)
 app.include_router(fuel_anomalies.router)
 app.include_router(fuel_actions.router)
 app.include_router(fuel_reports.router)
+
+
+# Mine Dispatch (routers listed in app/routers/dispatch/__init__.py)
+for dispatch_router in dispatch_routers:
+    app.include_router(dispatch_router)
 
 
 # --------------------------------------------------

@@ -180,8 +180,8 @@ Core also has a `shift_patterns` table (`models/shift_pattern.py`, used by `app/
 - `valid_from` (local date)
 - `source` (text, e.g. "trial weighing, 20 trips"), `sample_trips`
 - `created_by_user_id`, `created_by_name`
-- `is_void`, `void_reason`
-- Unique `(tenant, material_id, truck_model, valid_from)`.
+- `is_void`, `void_reason`, `voided_by_name`, `voided_at`
+- One **active** row per `(tenant, material_id, truck_model, valid_from)`, enforced in the service rather than by a unique key, so a voided row can be entered again (changed in D1).
 - **Rule:** the factor for a trip is the row with the latest `valid_from` ≤ the trip's local load date. A new value is a new row. Rows are never edited; a wrong row is voided with a reason, which is logged.
 
 **`dispatch_points`**: load and dump points, plus service points for the diagram.
@@ -623,7 +623,7 @@ Every resolution writes a revision with the reason and who resolved it. The orig
 | Migration | Phase | Contents |
 | --- | --- | --- |
 | DM0 `e6b8d0f2a4c7_dispatch_equipment_fields` (built) | D0 | The 3 `equipment` columns and the `ck_equipment_dispatch_role` check, on top of Fuel Phase 4's `d5a7c9e1f3b4` |
-| DM1 `dispatch_foundation` | D1 | `dispatch_settings`, `dispatch_shift_patterns`, `dispatch_crews`, `dispatch_materials`, `dispatch_load_factors`, `dispatch_points`, `dispatch_routes`, `dispatch_delay_reasons`, `dispatch_alert_rules` |
+| DM1 `f7c9e1a3b5d8_dispatch_foundation` (built) | D1 | `dispatch_settings`, `dispatch_shift_patterns`, `dispatch_crews`, `dispatch_materials`, `dispatch_load_factors`, `dispatch_points`, `dispatch_routes`, `dispatch_delay_reasons`, `dispatch_alert_rules` |
 | DM2 `dispatch_records` | D2 | `dispatch_shifts`, `dispatch_shift_plans`, `dispatch_plan_loaders`, `dispatch_plan_trucks`, `dispatch_plan_items`, `dispatch_assignments`, `dispatch_trips`, `dispatch_trip_events`, `dispatch_trip_revisions`, `dispatch_delays`, `dispatch_delay_revisions`, `dispatch_devices`, `dispatch_sync_ops`, `dispatch_sync_conflicts`, `dispatch_shift_closes`, `dispatch_handover_notes` |
 | DM3 `dispatch_reports_alerts` | D3–D4 | `dispatch_import_batches`, `dispatch_import_aliases` (D3), `dispatch_shift_reports`, `dispatch_alerts` (D4). If D3 and D4 merge separately, split into DM3a / DM3b |
 | DM4 `dispatch_live` | D6 | `dispatch_messages`, `dispatch_suggestions` |
@@ -704,8 +704,9 @@ The backend and data model come first. The provisional screens come last, becaus
 
 | Phase | Delivers | Depends on | Done when |
 | --- | --- | --- | --- |
-| **D0 Shared groundwork** (small PR, reviewed by the Fuel owner) | `dispatch` licence key + label; `GET /api/modules` with `dispatch`; `modulesApi.js`, `useModules` and `ModuleSwitcher` for N modules; Sidebar area lookup (empty Dispatch nav behind the licence); Dispatcher and Load Checker roles in all five places; `roleHome.js`; `test_alembic_heads.py`; Core switch-off if T1 is approved; shared helper extraction if T4 is approved | Fuel Phase 4 committed | Fuel, Core and Dispatch-licensed test sites show the right modules; all existing tests pass |
-| **D1 Data model and Setup** | DM1; `models/dispatch.py` (master data); `services/dispatch/` setup, defaults and rules skeleton; setup API; equipment fields through the shared registry; **08 Setup** page with all tabs and the data sources card; Dispatch shell (nav groups, Fluent CSS, light/dark theme, translations file); `seed_dispatch_demo.py` with the fluorspar sample | D0 | Admin can set up the sample mine end to end in both themes and both languages |
+| **D0 Shared groundwork** (built 2026-11-11; small PR, reviewed by the Fuel owner) | `dispatch` licence key + label; `GET /api/modules` with `dispatch`; `modulesApi.js`, `useModules` and `ModuleSwitcher` for N modules; Sidebar area lookup (empty Dispatch nav behind the licence); Dispatcher and Load Checker roles in all five places; `roleHome.js`; `test_alembic_heads.py`; Core switch-off if T1 is approved; shared helper extraction if T4 is approved | Fuel Phase 4 committed | Fuel, Core and Dispatch-licensed test sites show the right modules; all existing tests pass |
+| **D1 Data model and setup API** (built 2026-11-11) | DM1 `f7c9e1a3b5d8`; `models/dispatch.py` (master data); `services/dispatch/` (setup, idempotent defaults, pure measurement rules); setup API under `/api/dispatch` (`routers/dispatch/`); the enable script creates the defaults when Dispatch is switched on | D0 | Every setup rule tested through the API; migration matches the models |
+| **D1b Setup page and shell** | **08 Setup** page with all tabs and the data sources card; Dispatch shell (nav groups, Fluent CSS, light/dark theme); `seed_dispatch_demo.py` with the fluorspar sample | D1 | Admin can set up the sample mine end to end in both themes and both languages |
 | **D2 Records backend** | DM2; shifts, plan versions (draft, check, publish, reopen, copy), assignments with history and the impact preview calculation; trips (create, dump, correct, void, mark reviewed, history; nominal tonnes from dated factors; checks); delays (start, end, correct, maintenance notice, time model; computed queue and waiting); `/phone/context`, `/sync` with idempotency, clock fix and conflicts | D1 | API tests for every rule in section 10 pass; a scripted offline replay creates no duplicates |
 | **D3 Stable desktop pages** | **03 Shift plan**, **04 Trip log**, **05 Delays**; dispatcher radio entry (add trip, start or end delay) from 04 and 05; Excel import (plan, trips, delays) with templates from the mine's sheet (D6); DM3 import tables | D2 | A supervisor can plan, publish, and a dispatcher can run a whole shift from radio calls, with review and corrections |
 | **D4 Report, alerts, email** | **07 Shift report** with approval, return, PDF, Excel and the frozen snapshot; checker shift close (API); handover notes; alert rules engine (evaluated on writes, by the live endpoint, and by `scripts/dispatch_notifications.py` every minute) with ack and the 15-min repeat limit; the alert list on 05/07; morning email through `graph_mail_service.py`; DM3 report and alert tables | D3; Fuel Phase 4 merged (mail service) | A shift closes, is approved, and the 08:15 email arrives; each MVP rule raises and clears |

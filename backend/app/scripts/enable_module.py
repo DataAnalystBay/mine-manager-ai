@@ -69,6 +69,15 @@ def main(argv: list[str] | None = None) -> int:
             f"{done} '{row.module_key}' for {company.company_name} / {mine.mine_name} "
             f"(status {row.status})"
         )
+
+        if args.module == "dispatch" and not args.suspend:
+            # A newly licensed site gets the default Dispatch setup
+            # (shifts, crews, materials, delay reasons, alert rules).
+            from app.services.dispatch.defaults import ensure_defaults
+
+            added = ensure_defaults(db, {"company_id": company.id, "mine_id": mine.id})
+            detail = ", ".join(f"{key} {n}" for key, n in added.items() if n) or "nothing new"
+            print(f"Dispatch defaults: {detail}")
     return 0
 
 

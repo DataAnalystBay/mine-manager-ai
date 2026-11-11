@@ -29,6 +29,19 @@ from app.models.fuel import (
     FuelTransactionRevision,
 )
 
+# Mine Dispatch (kept apart from the Fuel block so both can grow).
+from app.models.dispatch import (
+    DispatchAlertRule,
+    DispatchCrew,
+    DispatchDelayReason,
+    DispatchLoadFactor,
+    DispatchMaterial,
+    DispatchPoint,
+    DispatchRoute,
+    DispatchSettings,
+    DispatchShiftPattern,
+)
+
 
 __all__ = [
     "FuelAction",
@@ -58,4 +71,16 @@ __all__ = [
     "ReportHistory",
     "AuditLog",
     "PublicLead",
+]
+
+__all__ += [
+    "DispatchAlertRule",
+    "DispatchCrew",
+    "DispatchDelayReason",
+    "DispatchLoadFactor",
+    "DispatchMaterial",
+    "DispatchPoint",
+    "DispatchRoute",
+    "DispatchSettings",
+    "DispatchShiftPattern",
 ]
