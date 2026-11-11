@@ -232,9 +232,12 @@ def _history(db: Session, tenant: dict, shift: DispatchShift, now: datetime, cou
             plan = plan_service.published_plan(db, tenant, row.id)
             done = _tonnes(trips)
             planned = plan_service.check_plan(db, tenant, plan).get("total_nominal_t") if plan is not None else None
+        pattern = patterns.get(row.pattern_id)
         out.append({
             "shift_id": row.id,
-            "pattern_code": patterns[row.pattern_id].code if row.pattern_id in patterns else None,
+            "pattern_code": pattern.code if pattern else None,
+            "pattern_name": pattern.name if pattern else None,
+            "pattern_name_en": pattern.name_en if pattern else None,
             "shift_date": row.shift_date.isoformat(),
             "starts_at": iso(row.starts_at),
             "done_t": done,
@@ -464,6 +467,7 @@ def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: da
     trucks: dict[int, dict] = {}
     loaders: dict[int, dict] = {}
     routes: dict[int, list[float]] = {}
+    route_trucks: dict[int, set] = {}  # trucks with cycles on a route
     route_trips: Counter = Counter()
     equipment = {e.id: e for e in db.query(Equipment).filter_by(**scope(tenant)).all()}
     materials = {m.id: m for m in db.query(DispatchMaterial).filter_by(**scope(tenant)).all()}
@@ -497,6 +501,7 @@ def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: da
                 row["cycles"].append(float(trip.cycle_min))
                 if trip.route_id is not None:
                     routes.setdefault(trip.route_id, []).append(float(trip.cycle_min))
+                    route_trucks.setdefault(trip.route_id, set()).add(trip.truck_equipment_id)
             if trip.route_id is not None:
                 route_trips[trip.route_id] += 1
         for truck_id, values in minutes.items():
@@ -543,7 +548,8 @@ def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: da
         hours = row["worked_min"] / 60.0
         cycle = _avg(row["cycles"])
         route_id = _most_common(row["routes"])
-        baseline = route_avg.get(route_id)
+        # A truck alone on its route has nothing to be compared with.
+        baseline = route_avg.get(route_id) if len(route_trucks.get(route_id, ())) > 1 else None
         truck_rows.append({
             "truck_equipment_id": truck_id,
             "truck": equipment[truck_id].code if truck_id in equipment else None,
@@ -600,7 +606,9 @@ def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: da
 # ------------------------------------------------------------
 
 def _stage(s: _Shift, truck_id: int, loader_id: int, line) -> dict:
-    """Where a truck probably is, from its last load (no GPS: always an estimate)."""
+    """Where a truck probably is, from its last load (no GPS). The moving
+    stages are estimates; "assigned" (no load yet) and "overdue" (no load
+    for two cycles) are facts from the load log, so they carry no ≈."""
 
     delay = next((d for d in s.open_delays if d.equipment_id == truck_id), None)
     if delay is not None:
@@ -610,7 +618,7 @@ def _stage(s: _Shift, truck_id: int, loader_id: int, line) -> dict:
     moved = next((a for a in reversed(s.history) if a.truck_equipment_id == truck_id
                   and a.loader_equipment_id == loader_id and a.source != "plan"), None)
     if last is None:
-        return {"stage": "assigned", "since": iso(moved.valid_from) if moved else None, "estimated": True}
+        return {"stage": "assigned", "since": iso(moved.valid_from) if moved else None, "estimated": False}
     if last.loader_equipment_id != loader_id:
         return {"stage": "moving", "since": iso(moved.valid_from) if moved else iso(last.loaded_at), "estimated": True}
     since = _minutes(s.until, last.loaded_at)
@@ -630,7 +638,7 @@ def _stage(s: _Shift, truck_id: int, loader_id: int, line) -> dict:
         stage = "queue"
     else:
         stage = "overdue"  # no load for two cycles: too long to guess where it is
-    return {"stage": stage, "since": iso(last.loaded_at), "estimated": True}
+    return {"stage": stage, "since": iso(last.loaded_at), "estimated": stage != "overdue"}
 
 
 def live(db: Session, tenant: dict, shift: DispatchShift, now: datetime, after: Optional[datetime] = None) -> dict:

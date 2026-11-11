@@ -1235,8 +1235,19 @@ main:has(.dispatch-root[data-theme="dark"]) {
 .dp-band__state {
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 4px;
   margin-left: auto;
+}
+
+.dp-match {
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 4px;
+}
+
+/* Long Mongolian headers wrap so the excavator table fits its card. */
+.dp-table--wrap-head th {
+  white-space: normal;
 }
 
 .dp-band__issue {
@@ -1332,6 +1343,8 @@ main:has(.dispatch-root[data-theme="dark"]) {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 12px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .dp-live-clock {
@@ -1453,6 +1466,10 @@ main:has(.dispatch-root[data-theme="dark"]) {
   margin: 0;
 }
 
+.dp-impact dd {
+  white-space: nowrap;
+}
+
 /* Event feed */
 
 .dp-feed {
@@ -1495,6 +1512,7 @@ main:has(.dispatch-root[data-theme="dark"]) {
   }
 
   .dp-band__state {
+    align-items: flex-start;
     margin-left: 0;
   }
 

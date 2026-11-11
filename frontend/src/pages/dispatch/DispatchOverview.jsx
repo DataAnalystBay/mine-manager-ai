@@ -202,7 +202,7 @@ function LoadersCard({ data }) {
       <div className="dp-card__head"><h2 className="dp-h2">{d("overview.byLoader")}</h2></div>
       {!data.loaders.length ? <div className="dp-empty">{data.has_plan ? d("overview.noLoaders") : d("overview.noPlanYet")}</div> : (
         <div className="dp-table-wrap">
-          <table className="dp-table" style={{ minWidth: 640 }}>
+          <table className="dp-table dp-table--wrap-head" style={{ minWidth: 560 }}>
             <caption className="dp-sr-only">{d("overview.byLoader")}</caption>
             <thead>
               <tr>
@@ -210,8 +210,7 @@ function LoadersCard({ data }) {
                 <th scope="col">{d("trips.materialPoint")}</th>
                 <th scope="col" className="num">{d("overview.trucks")}</th>
                 <th scope="col" className="num">{d("overview.tripsVsSoFar")}</th>
-                <th scope="col" className="num">{d("overview.match")}</th>
-                <th scope="col">{d("overview.verdictLabel")}</th>
+                <th scope="col">{d("overview.match")}</th>
                 <th scope="col" className="num">{d("overview.queueWaiting")}</th>
               </tr>
             </thead>
@@ -225,8 +224,10 @@ function LoadersCard({ data }) {
                     {row.trips} / {row.so_far_trips === null ? d("common.none") : number(row.so_far_trips)}
                     {row.pct !== null ? <div className="dp-muted">{pctText(number, row.pct, 1)}</div> : null}
                   </td>
-                  <td className="num">{row.match_factor === null ? d("common.none") : number(row.match_factor, 2)}</td>
-                  <td><Chip tone={VERDICT_TONE[row.verdict]}>{d(`overview.verdict.${row.verdict}`)}</Chip></td>
+                  <td>
+                    <div className="dp-match">{row.match_factor === null ? d("common.none") : number(row.match_factor, 2)}</div>
+                    <Chip tone={VERDICT_TONE[row.verdict]}>{d(`overview.verdict.${row.verdict}`)}</Chip>
+                  </td>
                   <td className="num">
                     {d("overview.queueValue", { min: number(row.queue_min) })}
                     {row.waiting_min !== null ? <div className="dp-muted">{d("overview.waitingValue", { min: number(row.waiting_min) })}</div> : null}
@@ -323,7 +324,8 @@ function HistoryCard({ data, zone }) {
         <ul className="dp-bars dp-bars--attain">
           {rows.map((row) => {
             const s = state(row.pct);
-            const label = `${row.pattern_code || ""} ${mdhm(row.starts_at, zone).split(" ")[0]}`;
+            const name = (d("common.lang") === "en" && row.pattern_name_en) || row.pattern_name || row.pattern_code || "";
+            const label = `${name} ${mdhm(row.starts_at, zone).split(" ")[0]}`;
             return (
               <li key={row.shift_id} title={`${label}: ${row.done_t === null ? d("common.none") : number(row.done_t)} / ${row.planned_t === null ? d("common.none") : number(row.planned_t)} ${d("common.t")}`}>
                 <span className="dp-bars__label">

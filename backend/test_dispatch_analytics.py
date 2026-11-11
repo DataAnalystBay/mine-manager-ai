@@ -134,6 +134,7 @@ class OverviewTests(AnalyticsCase):
         self.assertIsNone(data["hourly"][7]["tonnes"])  # not reached yet
         self.assertEqual(data["history"][-1]["done_t"], 160.0)
         self.assertTrue(data["history"][-1]["current"])
+        self.assertIsNotNone(data["history"][-1]["pattern_name"])  # shown by name, not by code
         self.assertEqual(data["reliability"]["radio"], 4)
         self.assertFalse(data["reliability"]["weighed"])
 
@@ -158,6 +159,7 @@ class ProductivityTests(AnalyticsCase):
         mt1 = trucks["MT86-01"]
         self.assertEqual((mt1["trips"], mt1["tonnes"], mt1["worked_h"], mt1["avg_cycle"]), (2, 84.0, 6.3, 30.0))
         self.assertEqual(mt1["tph"], round(84 / (380 / 60), 1))
+        self.assertIsNone(mt1["vs_route_pct"])  # the only truck with cycles on its route
         self.assertEqual((trucks["MT86-02"]["tonnes"], trucks["MT86-02"]["avg_cycle"]), (38.0, None))
         loaders = {r["loader"]: r for r in data["loaders"]}
         self.assertEqual((loaders["EX-01"]["loads"], loaders["EX-01"]["tonnes"], loaders["EX-01"]["load_time_min"]), (2, 84.0, 4.5))
@@ -210,7 +212,7 @@ class LiveTests(AnalyticsCase):
         self.clock["now"] = at(260)  # no load for over two cycles: no guess at where it is
         data = self.ok(self.client.get(f"/api/dispatch/shifts/{shift}/live"))
         mt1 = {lane["loader"]: lane for lane in data["lanes"]}["EX-01"]["trucks"][0]
-        self.assertEqual(mt1["stage"], "overdue")
+        self.assertEqual((mt1["stage"], mt1["estimated"]), ("overdue", False))
 
     def test_event_feed_with_cursor(self):
         shift = self.sample_shift()

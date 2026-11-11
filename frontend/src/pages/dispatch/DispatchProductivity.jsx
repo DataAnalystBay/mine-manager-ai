@@ -113,7 +113,7 @@ function TrucksTable({ rows }) {
                 <td className="num">{row.tph === null ? d("common.none") : number(row.tph, 1)}</td>
                 <td className="num">{row.avg_cycle === null ? d("common.none") : `${number(row.avg_cycle, 1)} ${d("common.minutes")}`}</td>
                 <td className="num">
-                  {row.vs_route_pct === null ? d("common.none") : (
+                  {row.vs_route_pct === null ? d("common.none") : row.vs_route_pct === 0 ? <span className="dp-muted">{d("prod.same")}</span> : (
                     <Chip tone={row.vs_route_pct >= 0 ? "ok" : row.vs_route_pct <= -10 ? "warn" : undefined}>
                       {row.vs_route_pct >= 0 ? d("prod.faster", { n: number(row.vs_route_pct) }) : d("prod.slower", { n: number(-row.vs_route_pct) })}
                     </Chip>
