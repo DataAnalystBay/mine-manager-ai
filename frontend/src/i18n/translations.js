@@ -1,3 +1,5 @@
+import { fuelTranslations } from "./fuelTranslations";
+
 export const translations = {
   EN: {
     coal: {
@@ -2004,7 +2006,7 @@ export const translations = {
       activateUser: "Activate User", createNewUser: "Create New User", createDescription: "Add a user to the current company account.",
       closeCreateDialog: "Close create user dialog", fullName: "Full Name", emailAddress: "Email Address", temporaryPassword: "Temporary Password",
       minimumCharacters: "Minimum 8 characters.", hidePassword: "Hide password", showPassword: "Show password",
-      administrator: "Administrator", generalManager: "General Manager", mineManager: "Mine Manager", superintendent: "Superintendent", viewer: "Viewer",
+      administrator: "Administrator", generalManager: "General Manager", mineManager: "Mine Manager", superintendent: "Superintendent", fuelAttendant: "Fuel Attendant", viewer: "Viewer",
       createInfo: "The new account will be active immediately. The user can sign in using the email address and temporary password entered above.",
       creating: "Creating...", editDescription: "Update the user profile and access role.", closeEditDialog: "Close edit user dialog",
       editInfo: "Updating this user changes their profile and assigned role. It does not change their password or active status.",
@@ -4234,7 +4236,7 @@ export const translations = {
       activateUser: "Хэрэглэгч идэвхжүүлэх", createNewUser: "Шинэ хэрэглэгч үүсгэх", createDescription: "Одоогийн компанийн бүртгэлд хэрэглэгч нэмнэ.",
       closeCreateDialog: "Хэрэглэгч үүсгэх цонхыг хаах", fullName: "Бүтэн нэр", emailAddress: "И-мэйл хаяг", temporaryPassword: "Түр нууц үг",
       minimumCharacters: "Доод тал нь 8 тэмдэгт.", hidePassword: "Нууц үгийг нуух", showPassword: "Нууц үгийг харуулах",
-      administrator: "Администратор", generalManager: "Ерөнхий менежер", mineManager: "Уурхайн менежер", superintendent: "Ахлах мэргэжилтэн", viewer: "Үзэгч",
+      administrator: "Администратор", generalManager: "Ерөнхий менежер", mineManager: "Уурхайн менежер", superintendent: "Ахлах мэргэжилтэн", fuelAttendant: "Түлш олгогч", viewer: "Үзэгч",
       createInfo: "Шинэ бүртгэл нэн даруй идэвхжинэ. Хэрэглэгч дээрх и-мэйл хаяг болон түр нууц үгээр нэвтрэх боломжтой.",
       creating: "Үүсгэж байна...", editDescription: "Хэрэглэгчийн мэдээлэл болон эрхийн түвшнийг шинэчилнэ.", closeEditDialog: "Хэрэглэгч засах цонхыг хаах",
       editInfo: "Энэ өөрчлөлт нь хэрэглэгчийн мэдээлэл болон эрхэд үйлчилнэ. Нууц үг эсвэл идэвхтэй төлөв өөрчлөгдөхгүй.",
@@ -4436,4 +4438,8 @@ export const translations = {
   },
 };
  
+// Fuel Management strings live in their own file.
+translations.EN.fuel = fuelTranslations.EN;
+translations.MN.fuel = fuelTranslations.MN;
+
 export default translations;

@@ -5,13 +5,18 @@ import {
 } from "@mui/material";
 
 import {
+  Fragment,
   useState,
 } from "react";
 
 import {
   NavLink,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
+
+import ModuleSwitcher
+  from "./ModuleSwitcher";
 
 import {
   useConfig,
@@ -77,6 +82,25 @@ import LanguageIcon
 import LogoutIcon
   from "@mui/icons-material/Logout";
 
+import LocalGasStationIcon
+  from "@mui/icons-material/LocalGasStation";
+
+import ReceiptLongIcon
+  from "@mui/icons-material/ReceiptLong";
+
+import TuneIcon
+  from "@mui/icons-material/Tune";
+
+import PhoneAndroidIcon
+  from "@mui/icons-material/PhoneAndroid";
+import PropaneTankOutlinedIcon from "@mui/icons-material/PropaneTankOutlined";
+import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
+import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
+import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
+import SummarizeOutlinedIcon from "@mui/icons-material/SummarizeOutlined";
+import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
+import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
+
 import KeyboardArrowDownIcon
   from "@mui/icons-material/KeyboardArrowDown";
 
@@ -96,6 +120,74 @@ import {
 /* ============================================================
    Navigation Configuration
    ============================================================ */
+
+/*
+ * Fuel Management navigation (Target Design canvas v17), in three
+ * groups: Operate (01–03), Analyse & act (04–06, 12), Data & setup (07–09).
+ * Only pages that exist are listed; later phases add the rest.
+ */
+const fuelNavItems = [
+  {
+    labelKey: "fuel.nav.home",
+    path: "/app/fuel",
+    icon: LocalGasStationIcon,
+    end: true,
+    sectionKey: "fuel.nav.operate",
+  },
+  {
+    labelKey: "fuel.nav.transactions",
+    path: "/app/fuel/transactions",
+    icon: ReceiptLongIcon,
+  },
+  {
+    labelKey: "fuel.nav.tanks",
+    path: "/app/fuel/tanks",
+    icon: PropaneTankOutlinedIcon,
+  },
+  {
+    labelKey: "fuel.nav.consumption",
+    path: "/app/fuel/consumption",
+    icon: InsightsOutlinedIcon,
+    sectionKey: "fuel.nav.analyze",
+  },
+  {
+    labelKey: "fuel.nav.anomalies",
+    path: "/app/fuel/anomalies",
+    icon: ReportProblemOutlinedIcon,
+  },
+  {
+    labelKey: "fuel.nav.actions",
+    path: "/app/fuel/actions",
+    icon: TaskAltOutlinedIcon,
+  },
+  {
+    labelKey: "fuel.nav.report",
+    path: "/app/fuel/report",
+    icon: SummarizeOutlinedIcon,
+  },
+  {
+    labelKey: "fuel.nav.import",
+    path: "/app/fuel/import",
+    icon: UploadFileOutlinedIcon,
+    sectionKey: "fuel.nav.dataSetup",
+  },
+  {
+    labelKey: "fuel.nav.planning",
+    path: "/app/fuel/planning",
+    icon: EventNoteOutlinedIcon,
+  },
+  {
+    labelKey: "fuel.nav.setup",
+    path: "/app/fuel/setup",
+    icon: TuneIcon,
+  },
+  {
+    labelKey: "fuel.nav.phone",
+    path: "/app/fuel/phone/new",
+    icon: PhoneAndroidIcon,
+  },
+];
+
 
 const navItems = [
   {
@@ -285,6 +377,7 @@ const LOCALIZED_ROLE_KEYS = new Set([
   "generalManager",
   "mineManager",
   "superintendent",
+  "fuelAttendant",
   "viewer",
 ]);
 
@@ -376,8 +469,16 @@ function Sidebar({ onNavigate }) {
     "Administrator";
 
 
+  const location =
+    useLocation();
+
+  const isFuelArea =
+    location.pathname.startsWith(
+      "/app/fuel"
+    );
+
   const visibleNavItems =
-    navItems.filter(
+    (isFuelArea ? fuelNavItems : navItems).filter(
       (item) =>
         !item.adminOnly ||
         isAdministrator
@@ -761,6 +862,17 @@ function Sidebar({ onNavigate }) {
 
 
       {/* ====================================================
+          Module switcher (only when more than Core is licensed)
+          ==================================================== */}
+
+      <ModuleSwitcher
+        onNavigate={
+          onNavigate
+        }
+      />
+
+
+      {/* ====================================================
           Navigation
           ==================================================== */}
 
@@ -791,11 +903,23 @@ function Sidebar({ onNavigate }) {
 
 
               return (
+                <Fragment key={item.path}>
+                {item.sectionKey ? (
+                  <Box
+                    sx={{
+                      px: 2,
+                      pt: 1.2,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      letterSpacing: "0.08em",
+                      color: sidebarMutedText,
+                      opacity: 0.75,
+                    }}
+                  >
+                    {t(item.sectionKey)}
+                  </Box>
+                ) : null}
                 <Box
-                  key={
-                    item.path
-                  }
-
                   component={
                     NavLink
                   }
@@ -805,6 +929,7 @@ function Sidebar({ onNavigate }) {
                   }
 
                   end={
+                    item.end ??
                     item.path ===
                     "/app"
                   }
@@ -967,6 +1092,7 @@ function Sidebar({ onNavigate }) {
                   </Box>
 
                 </Box>
+                </Fragment>
               );
             }
           )

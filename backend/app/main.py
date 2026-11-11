@@ -34,6 +34,16 @@ from app.routers import (
     deployment_readiness,
     support_diagnostics,
     public_leads,
+    modules,
+    equipment,
+    fuel,
+    fuel_stock,
+    fuel_imports,
+    fuel_analysis,
+    fuel_anomalies,
+    fuel_actions,
+    fuel_reports,
+    fuel_feed,
 )
 
 
@@ -318,6 +328,20 @@ app.include_router(
 app.include_router(
     support_diagnostics.router
 )
+
+
+# Module licensing, shared equipment registry and Fuel Management
+app.include_router(modules.router)
+app.include_router(equipment.router)
+app.include_router(fuel.router)
+app.include_router(fuel_stock.router)
+app.include_router(fuel_imports.router)
+app.include_router(fuel_analysis.router)
+app.include_router(fuel_anomalies.router)
+app.include_router(fuel_actions.router)
+app.include_router(fuel_reports.router)
+app.include_router(fuel_feed.feed_router)
+app.include_router(fuel_feed.router)
 
 
 # --------------------------------------------------

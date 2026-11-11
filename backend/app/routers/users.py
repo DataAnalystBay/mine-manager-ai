@@ -26,6 +26,7 @@ ALLOWED_ROLES = {
     "Mine Manager",
     "Superintendent",
     "Viewer",
+    "Fuel Attendant",
 }
 
 

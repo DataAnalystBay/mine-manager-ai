@@ -19,6 +19,14 @@ import MainLayout
 import WebsiteLayout
   from "./website/layout/WebsiteLayout";
 
+import useAuth
+  from "./hooks/useAuth";
+
+import {
+  FUEL_PHONE_HOME,
+  isFuelAttendant,
+} from "./utils/fuelRoles";
+
 
 /* ============================================================
    Lazy-loaded Pages
@@ -41,6 +49,81 @@ const ProductPage = lazy(
 
 const ContactPage = lazy(
   () => import("./website/pages/ContactPage")
+);
+
+
+/* Fuel Management (Target Design canvas v17) */
+
+const FuelFirstDay = lazy(
+  () => import("./pages/fuel/FuelFirstDay")
+);
+
+const FuelTransactions = lazy(
+  () => import("./pages/fuel/FuelTransactions")
+);
+
+const FuelSetup = lazy(
+  () => import("./pages/fuel/FuelSetup")
+);
+
+const PhoneLayout = lazy(
+  () => import("./pages/fuel/phone/PhoneLayout")
+);
+
+const PhoneNewFill = lazy(
+  () => import("./pages/fuel/phone/PhoneNewFill")
+);
+
+const PhoneToday = lazy(
+  () => import("./pages/fuel/phone/PhoneToday")
+);
+
+const PhoneDip = lazy(
+  () => import("./pages/fuel/phone/PhoneDip")
+);
+
+const FuelTanks = lazy(
+  () => import("./pages/fuel/FuelTanks")
+);
+
+const FuelHome = lazy(
+  () => import("./pages/fuel/FuelHome")
+);
+
+const FuelOverview = lazy(
+  () => import("./pages/fuel/FuelOverview")
+);
+
+const FuelConsumption = lazy(
+  () => import("./pages/fuel/FuelConsumption")
+);
+
+const FuelAnomalies = lazy(
+  () => import("./pages/fuel/FuelAnomalies")
+);
+
+const FuelActions = lazy(
+  () => import("./pages/fuel/FuelActions")
+);
+
+const FuelReport = lazy(
+  () => import("./pages/fuel/FuelReport")
+);
+
+const FuelPlanning = lazy(
+  () => import("./pages/fuel/FuelPlanning")
+);
+
+const FuelImport = lazy(
+  () => import("./pages/fuel/FuelImport")
+);
+
+const PhoneDelivery = lazy(
+  () => import("./pages/fuel/phone/PhoneDelivery")
+);
+
+const PhoneShiftClose = lazy(
+  () => import("./pages/fuel/phone/PhoneShiftClose")
 );
 
 
@@ -247,6 +330,26 @@ function AdminRoute({
 
 
 /* ============================================================
+   App home: Fuel Attendants go straight to phone entry
+   ============================================================ */
+
+function AppHome() {
+  const { user } = useAuth();
+
+  if (isFuelAttendant(user?.role)) {
+    return (
+      <Navigate
+        to={FUEL_PHONE_HOME}
+        replace
+      />
+    );
+  }
+
+  return <Dashboard />;
+}
+
+
+/* ============================================================
    Application
    ============================================================ */
 
@@ -295,7 +398,7 @@ function App() {
               <Route
                 index
                 element={
-                  <Dashboard />
+                  <AppHome />
                 }
               />
 
@@ -360,6 +463,106 @@ function App() {
                 path="executive-actions"
                 element={
                   <ExecutiveActions />
+                }
+              />
+
+
+              {/* =============================================
+                  Fuel Management
+                  ============================================= */}
+
+              <Route
+                path="fuel"
+                element={
+                  <FuelHome />
+                }
+              />
+
+
+              <Route
+                path="fuel/first-day"
+                element={
+                  <FuelFirstDay />
+                }
+              />
+
+
+              <Route
+                path="fuel/overview"
+                element={
+                  <FuelOverview />
+                }
+              />
+
+
+              <Route
+                path="fuel/consumption"
+                element={
+                  <FuelConsumption />
+                }
+              />
+
+
+              <Route
+                path="fuel/anomalies"
+                element={
+                  <FuelAnomalies />
+                }
+              />
+
+
+              <Route
+                path="fuel/actions"
+                element={
+                  <FuelActions />
+                }
+              />
+
+
+              <Route
+                path="fuel/report"
+                element={
+                  <FuelReport />
+                }
+              />
+
+
+              <Route
+                path="fuel/planning"
+                element={
+                  <FuelPlanning />
+                }
+              />
+
+
+              <Route
+                path="fuel/transactions"
+                element={
+                  <FuelTransactions />
+                }
+              />
+
+
+              <Route
+                path="fuel/setup"
+                element={
+                  <FuelSetup />
+                }
+              />
+
+
+              <Route
+                path="fuel/tanks"
+                element={
+                  <FuelTanks />
+                }
+              />
+
+
+              <Route
+                path="fuel/import"
+                element={
+                  <FuelImport />
                 }
               />
 
@@ -438,6 +641,27 @@ function App() {
               />
 
             </Route>
+
+            {/* ===============================================
+                Fuel phone screens (M1–M6): full screen, no sidebar
+                =============================================== */}
+
+            <Route
+              path="/app/fuel/phone"
+              element={
+                <ProtectedRoute>
+                  <PhoneLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="new" replace />} />
+              <Route path="new" element={<PhoneNewFill />} />
+              <Route path="today" element={<PhoneToday />} />
+              <Route path="dip" element={<PhoneDip />} />
+              <Route path="delivery" element={<PhoneDelivery />} />
+              <Route path="shift" element={<PhoneShiftClose />} />
+            </Route>
+
 
             {/* Legacy root routes retained for existing bookmarks. */}
             <Route path="/upload" element={<Navigate to="/app/upload" replace />} />

@@ -67,6 +67,7 @@ const ROLE_OPTIONS = [
   "General Manager",
   "Mine Manager",
   "Superintendent",
+  "Fuel Attendant",
   "Viewer",
 ];
 
@@ -119,6 +120,7 @@ function getRoleLabel(role, t) {
     "General Manager": "generalManager",
     "Mine Manager": "mineManager",
     Superintendent: "superintendent",
+    "Fuel Attendant": "fuelAttendant",
     Viewer: "viewer",
   }[role];
 
