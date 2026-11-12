@@ -284,16 +284,21 @@ def _load_times_by_loader(db: Session, tenant: dict, shift: DispatchShift) -> di
     }
 
 
-def computed_delays(db: Session, tenant: dict, shift: DispatchShift, refs=None) -> dict:
+def computed_delays(
+    db: Session, tenant: dict, shift: DispatchShift, refs=None, *, trips=None, routes=None, load_times=None,
+) -> dict:
     """
     Waiting for trucks per loading unit (measured from load gaps) and
     queue per truck (the T8 estimate). None means the load time or
     reference cycle is not known, so it cannot be worked out.
+
+    trips (non-void, by load time), routes and load_times can be passed
+    in when the caller already has them (productivity reads a period at once).
     """
 
-    trips = _shift_trips(db, tenant, shift.id)
-    load_times = _load_times_by_loader(db, tenant, shift)
-    routes = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
+    trips = trips if trips is not None else _shift_trips(db, tenant, shift.id)
+    load_times = load_times if load_times is not None else _load_times_by_loader(db, tenant, shift)
+    routes = routes if routes is not None else {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
 
     by_loader: dict[int, list[DispatchTrip]] = {}
     for trip in trips:
@@ -347,38 +352,52 @@ def _trucks_in_shift(db: Session, tenant: dict, shift: DispatchShift) -> set[int
     return trucks
 
 
-def truck_minutes(db: Session, tenant: dict, shift: DispatchShift, now: datetime) -> dict[int, dict]:
+def truck_minutes(
+    db: Session, tenant: dict, shift: DispatchShift, now: datetime, *,
+    trips=None, assigned_trucks=None, delays=None, plan_items=None, computed=None,
+) -> dict[int, dict]:
     """
     Each truck's minutes in a shift so far: total, worked, operating
     (including the estimated queue), planned, technical and the queue on
     its own. The time model and the productivity page both use this.
+
+    The shift's non-void trips, assigned truck ids, non-void delays, the
+    published plan's items ([] without a plan) and computed_delays() can
+    be passed in when the caller already has them.
     """
 
     start = as_utc(shift.starts_at)
     end = min(as_utc(now), as_utc(shift.ends_at))
-    trucks = _trucks_in_shift(db, tenant, shift)
+    if trips is not None and assigned_trucks is not None:
+        trucks = set(assigned_trucks) | {t.truck_equipment_id for t in trips}
+    else:
+        trucks = _trucks_in_shift(db, tenant, shift)
     elapsed = max((end - start).total_seconds() / 60.0, 0.0)
     out: dict[int, dict] = {}
     if end <= start:
         return {truck_id: {"total": 0.0, "worked": 0.0, "operating": 0.0, "planned": 0.0, "technical": 0.0, "queue": 0.0}
                 for truck_id in trucks}
 
-    delays = (
-        db.query(DispatchDelay)
-        .filter_by(**scope(tenant), shift_id=shift.id)
-        .filter(DispatchDelay.status != "void")
-        .all()
-    )
-    plan = plan_service.published_plan(db, tenant, shift.id)
-    items = []
-    if plan is not None:
-        items = (
-            db.query(DispatchPlanItem)
-            .filter_by(**scope(tenant), plan_id=plan.id)
-            .filter(DispatchPlanItem.kind.in_(("planned_delay", "blast")))
+    if delays is None:
+        delays = (
+            db.query(DispatchDelay)
+            .filter_by(**scope(tenant), shift_id=shift.id)
+            .filter(DispatchDelay.status != "void")
             .all()
         )
-    computed = computed_delays(db, tenant, shift)
+    if plan_items is not None:
+        items = [i for i in plan_items if i.kind in ("planned_delay", "blast")]
+    else:
+        plan = plan_service.published_plan(db, tenant, shift.id)
+        items = []
+        if plan is not None:
+            items = (
+                db.query(DispatchPlanItem)
+                .filter_by(**scope(tenant), plan_id=plan.id)
+                .filter(DispatchPlanItem.kind.in_(("planned_delay", "blast")))
+                .all()
+            )
+    computed = computed if computed is not None else computed_delays(db, tenant, shift)
     for truck_id in trucks:
         spans = [
             rules.DelaySpan(as_utc(d.started_at), as_utc(d.ended_at) if d.ended_at else None, d.category)

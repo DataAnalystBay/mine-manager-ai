@@ -16,15 +16,18 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from typing import Optional
 
+from sqlalchemy import distinct, func
 from sqlalchemy.orm import Session
 
 from app.models.dispatch import DispatchDelayReason, DispatchMaterial, DispatchPoint, DispatchRoute, DispatchShiftPattern
 from app.models.dispatch_records import (
     DispatchAssignment,
     DispatchDelay,
+    DispatchPlanItem,
     DispatchPlanLoader,
     DispatchPlanTruck,
     DispatchShift,
+    DispatchShiftPlan,
     DispatchTrip,
     DispatchTripEvent,
 )
@@ -83,39 +86,111 @@ def _most_common(values):
     return Counter(values).most_common(1)[0][0] if values else None
 
 
-class _Shift:
-    """One shift's records, loaded once."""
+class _Period:
+    """
+    What productivity needs for many shifts, read in about a dozen queries
+    (instead of ~35 per shift). Grouped by shift; orders match the
+    per-shift queries in _Shift and delay_service.
+    """
 
-    def __init__(self, db: Session, tenant: dict, shift: DispatchShift, now: datetime):
+    def __init__(self, db: Session, tenant: dict, shifts: list[DispatchShift]):
+        ids = [s.id for s in shifts]
+        self.equipment = {e.id: e for e in db.query(Equipment).filter_by(**scope(tenant)).all()}
+        self.materials = {m.id: m for m in db.query(DispatchMaterial).filter_by(**scope(tenant)).all()}
+        self.points = {p.id: p for p in db.query(DispatchPoint).filter_by(**scope(tenant)).all()}
+        self.routes = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
+
+        def grouped(rows, key="shift_id"):
+            out: dict[int, list] = {}
+            for row in rows:
+                out.setdefault(getattr(row, key), []).append(row)
+            return out
+
+        self.trips = grouped(
+            db.query(DispatchTrip).filter_by(**scope(tenant)).filter(DispatchTrip.shift_id.in_(ids), DispatchTrip.status != "void")
+            .order_by(DispatchTrip.loaded_at, DispatchTrip.id).all()
+        )
+        self.delays = grouped(
+            db.query(DispatchDelay).filter_by(**scope(tenant)).filter(DispatchDelay.shift_id.in_(ids), DispatchDelay.status != "void").all()
+        )
+        self.assignments = grouped(
+            db.query(DispatchAssignment).filter_by(**scope(tenant)).filter(DispatchAssignment.shift_id.in_(ids))
+            .order_by(DispatchAssignment.valid_from, DispatchAssignment.id).all()
+        )
+        self.plans: dict[int, DispatchShiftPlan] = {}
+        for plan in (
+            db.query(DispatchShiftPlan).filter_by(**scope(tenant), status="published")
+            .filter(DispatchShiftPlan.shift_id.in_(ids)).order_by(DispatchShiftPlan.id).all()
+        ):
+            self.plans.setdefault(plan.shift_id, plan)
+        plan_ids = [p.id for p in self.plans.values()]
+        self.lines = grouped(
+            db.query(DispatchPlanLoader).filter_by(**scope(tenant)).filter(DispatchPlanLoader.plan_id.in_(plan_ids))
+            .order_by(DispatchPlanLoader.id).all(), "plan_id",
+        ) if plan_ids else {}
+        self.items = grouped(
+            db.query(DispatchPlanItem).filter_by(**scope(tenant)).filter(DispatchPlanItem.plan_id.in_(plan_ids)).all(), "plan_id",
+        ) if plan_ids else {}
+        self.split = dict(
+            db.query(DispatchTrip.shift_id, func.count(distinct(DispatchTripEvent.trip_id)))
+            .join(DispatchTripEvent, DispatchTripEvent.trip_id == DispatchTrip.id)
+            .filter_by(**scope(tenant))
+            .filter(DispatchTrip.shift_id.in_(ids), DispatchTrip.status != "void")
+            .group_by(DispatchTrip.shift_id).all()
+        )
+        self.cycle_rows = cycle_reference.prefetch(db, tenant, shifts)
+
+    def plan_items(self, shift_id) -> list:
+        plan = self.plans.get(shift_id)
+        return self.items.get(plan.id, []) if plan is not None else []
+
+
+class _Shift:
+    """One shift's records, loaded once (or taken from a _Period read)."""
+
+    def __init__(self, db: Session, tenant: dict, shift: DispatchShift, now: datetime, period: Optional[_Period] = None):
         self.shift = shift
         self.now = as_utc(now)
         self.start = as_utc(shift.starts_at)
         self.end = as_utc(shift.ends_at)
         self.until = min(self.now, self.end)
-        self.equipment = {e.id: e for e in db.query(Equipment).filter_by(**scope(tenant)).all()}
-        self.materials = {m.id: m for m in db.query(DispatchMaterial).filter_by(**scope(tenant)).all()}
-        self.points = {p.id: p for p in db.query(DispatchPoint).filter_by(**scope(tenant)).all()}
-        self.routes = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
-        self.trips = (
-            db.query(DispatchTrip)
-            .filter_by(**scope(tenant), shift_id=shift.id)
-            .filter(DispatchTrip.status != "void")
-            .order_by(DispatchTrip.loaded_at, DispatchTrip.id)
-            .all()
-        )
-        self.plan = plan_service.published_plan(db, tenant, shift.id)
-        self.lines = (
-            db.query(DispatchPlanLoader).filter_by(**scope(tenant), plan_id=self.plan.id).order_by(DispatchPlanLoader.id).all()
-            if self.plan is not None else []
-        )
-        self.refs = cycle_reference.References(db, tenant, shift, self.routes)  # T8, one query
-        self.check = plan_service.check_plan(db, tenant, self.plan, self.refs) if self.plan is not None else None
-        self.history = (
-            db.query(DispatchAssignment)
-            .filter_by(**scope(tenant), shift_id=shift.id)
-            .order_by(DispatchAssignment.valid_from, DispatchAssignment.id)
-            .all()
-        )
+        if period is not None:
+            # Productivity: no plan check (only working hours are needed) and no queries.
+            self.equipment, self.materials = period.equipment, period.materials
+            self.points, self.routes = period.points, period.routes
+            self.trips = period.trips.get(shift.id, [])
+            self.plan = period.plans.get(shift.id)
+            self.lines = period.lines.get(self.plan.id, []) if self.plan is not None else []
+            self.refs = cycle_reference.References(db, tenant, shift, self.routes, rows=period.cycle_rows.get(shift.id, []))
+            self.check = None
+            hours = plan_service.working_hours(shift, period.plan_items(shift.id)) if self.plan is not None else 0
+            self.history = period.assignments.get(shift.id, [])
+        else:
+            self.equipment = {e.id: e for e in db.query(Equipment).filter_by(**scope(tenant)).all()}
+            self.materials = {m.id: m for m in db.query(DispatchMaterial).filter_by(**scope(tenant)).all()}
+            self.points = {p.id: p for p in db.query(DispatchPoint).filter_by(**scope(tenant)).all()}
+            self.routes = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
+            self.trips = (
+                db.query(DispatchTrip)
+                .filter_by(**scope(tenant), shift_id=shift.id)
+                .filter(DispatchTrip.status != "void")
+                .order_by(DispatchTrip.loaded_at, DispatchTrip.id)
+                .all()
+            )
+            self.plan = plan_service.published_plan(db, tenant, shift.id)
+            self.lines = (
+                db.query(DispatchPlanLoader).filter_by(**scope(tenant), plan_id=self.plan.id).order_by(DispatchPlanLoader.id).all()
+                if self.plan is not None else []
+            )
+            self.refs = cycle_reference.References(db, tenant, shift, self.routes)  # T8, one query
+            self.check = plan_service.check_plan(db, tenant, self.plan, self.refs) if self.plan is not None else None
+            hours = (self.check or {}).get("working_hours") or 0
+            self.history = (
+                db.query(DispatchAssignment)
+                .filter_by(**scope(tenant), shift_id=shift.id)
+                .order_by(DispatchAssignment.valid_from, DispatchAssignment.id)
+                .all()
+            )
         self.assigned = [
             a for a in self.history
             if as_utc(a.valid_from) <= self.until and (a.valid_to is None or as_utc(a.valid_to) > self.until)
@@ -128,7 +203,7 @@ class _Shift:
         ) if self.now < self.end else []
 
         total = _minutes(self.end, self.start)
-        working = float((self.check or {}).get("working_hours") or 0) * 60.0 or total
+        working = float(hours) * 60.0 or total
         elapsed = max(_minutes(self.until, self.start), 0.0)
         self.total_min = total
         self.working_min = working
@@ -430,38 +505,63 @@ def shifts_between(db: Session, tenant: dict, first: date, last: date) -> list[D
     )
 
 
+def _shift_parts(db: Session, tenant: dict, shifts: list[DispatchShift], now: datetime):
+    """(shift, _Shift, computed delays, truck minutes, period) for each started shift, from one _Period read."""
+
+    started = [s for s in shifts if as_utc(s.starts_at) < as_utc(now)]
+    if not started:
+        return
+    period = _Period(db, tenant, started)
+    for shift in started:
+        s = _Shift(db, tenant, shift, now, period=period)
+        computed = delay_service.computed_delays(
+            db, tenant, shift, s.refs, trips=s.trips, routes=period.routes,
+            load_times={line.loader_equipment_id: s.load_time(line) for line in s.lines},
+        )
+        minutes = delay_service.truck_minutes(
+            db, tenant, shift, now, trips=s.trips, assigned_trucks=[a.truck_equipment_id for a in s.history],
+            delays=period.delays.get(shift.id, []), plan_items=period.plan_items(shift.id), computed=computed,
+        )
+        yield shift, s, computed, minutes, period
+
+
+class _FleetSum:
+    """Totals over shifts: tonnes, worked hours, cycles, queue and waiting."""
+
+    def __init__(self):
+        self.tonnes_known, self.missing, self.worked, self.queue, self.waiting, self.trips = 0.0, 0, 0.0, 0.0, 0.0, 0
+        self.cycles: list[float] = []
+
+    def add(self, trips, computed: dict, minutes: dict) -> None:
+        self.trips += len(trips)
+        self.missing += sum(1 for t in trips if t.nominal_t is None)
+        self.tonnes_known += sum(float(t.nominal_t) for t in trips if t.nominal_t is not None)
+        self.cycles += _clean_cycles(trips)
+        self.worked += sum(row["worked"] for row in minutes.values())
+        self.queue += sum(row["queue"] for row in minutes.values())
+        self.waiting += sum(v or 0.0 for v in computed["waiting"].values())
+
+    def result(self) -> dict:
+        tonnes = None if self.missing else self.tonnes_known
+        return {
+            "trips": self.trips,
+            "tonnes": round(tonnes, 1) if tonnes is not None else None,
+            "worked_h": round(self.worked / 60.0, 1),
+            "tph": round(tonnes / (self.worked / 60.0), 1) if tonnes is not None and self.worked > 0 else None,
+            "avg_cycle": _avg(self.cycles),
+            "queue_per_trip": round(self.queue / self.trips, 1) if self.trips else None,
+            "queue_min": round(self.queue, 1),
+            "waiting_min": round(self.waiting, 1),
+        }
+
+
 def _fleet(db: Session, tenant: dict, shifts: list[DispatchShift], now: datetime) -> dict:
     """Totals over shifts: tonnes, worked hours, cycles, queue and waiting."""
 
-    tonnes_known, missing, worked, queue, waiting, trips_n = 0.0, 0, 0.0, 0.0, 0.0, 0
-    cycles: list[float] = []
-    for shift in shifts:
-        if as_utc(shift.starts_at) >= as_utc(now):
-            continue
-        trips = (
-            db.query(DispatchTrip).filter_by(**scope(tenant), shift_id=shift.id)
-            .filter(DispatchTrip.status != "void").all()
-        )
-        trips_n += len(trips)
-        missing += sum(1 for t in trips if t.nominal_t is None)
-        tonnes_known += sum(float(t.nominal_t) for t in trips if t.nominal_t is not None)
-        cycles += _clean_cycles(trips)
-        minutes = delay_service.truck_minutes(db, tenant, shift, now)
-        worked += sum(row["worked"] for row in minutes.values())
-        queue += sum(row["queue"] for row in minutes.values())
-        computed = delay_service.computed_delays(db, tenant, shift)
-        waiting += sum(v or 0.0 for v in computed["waiting"].values())
-    tonnes = None if missing else tonnes_known
-    return {
-        "trips": trips_n,
-        "tonnes": round(tonnes, 1) if tonnes is not None else None,
-        "worked_h": round(worked / 60.0, 1),
-        "tph": round(tonnes / (worked / 60.0), 1) if tonnes is not None and worked > 0 else None,
-        "avg_cycle": _avg(cycles),
-        "queue_per_trip": round(queue / trips_n, 1) if trips_n else None,
-        "queue_min": round(queue, 1),
-        "waiting_min": round(waiting, 1),
-    }
+    total = _FleetSum()
+    for _shift, s, computed, minutes, _period in _shift_parts(db, tenant, shifts, now):
+        total.add(s.trips, computed, minutes)
+    return total.result()
 
 
 def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: datetime) -> dict:
@@ -471,23 +571,13 @@ def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: da
     routes: dict[int, list[float]] = {}
     route_trucks: dict[int, set] = {}  # trucks with cycles on a route
     route_trips: Counter = Counter()
-    equipment = {e.id: e for e in db.query(Equipment).filter_by(**scope(tenant)).all()}
-    materials = {m.id: m for m in db.query(DispatchMaterial).filter_by(**scope(tenant)).all()}
-    route_rows = {r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()}
-    points = {p.id: p for p in db.query(DispatchPoint).filter_by(**scope(tenant)).all()}
     split_trips = 0
+    fleet = _FleetSum()
+    period = None
 
-    for shift in shifts:
-        if as_utc(shift.starts_at) >= now:
-            continue
-        s = _Shift(db, tenant, shift, now)
-        minutes = delay_service.truck_minutes(db, tenant, shift, now)
-        computed = delay_service.computed_delays(db, tenant, shift, s.refs)
-        trip_ids = [t.id for t in s.trips]
-        if trip_ids:
-            split_trips += (
-                db.query(DispatchTripEvent.trip_id).filter(DispatchTripEvent.trip_id.in_(trip_ids)).distinct().count()
-            )
+    for shift, s, computed, minutes, period in _shift_parts(db, tenant, shifts, now):
+        fleet.add(s.trips, computed, minutes)
+        split_trips += period.split.get(shift.id, 0)
         for trip in s.trips:
             row = trucks.setdefault(trip.truck_equipment_id, {
                 "trips": 0, "known_t": 0.0, "missing": 0, "worked_min": 0.0, "cycles": [], "routes": [], "loaders": [],
@@ -533,6 +623,9 @@ def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: da
                 row["match_parts"].append((match, s.elapsed_min))
 
     route_avg = {route_id: sum(v) / len(v) for route_id, v in routes.items() if v}
+    if period is None:  # no started shift: the names still come from the lookups
+        period = _Period(db, tenant, [])
+    equipment, materials, route_rows, points = period.equipment, period.materials, period.routes, period.points
 
     def route_label(route_id) -> Optional[str]:
         route = route_rows.get(route_id)
@@ -593,10 +686,9 @@ def productivity(db: Session, tenant: dict, shifts: list[DispatchShift], now: da
         for route_id in sorted(route_trips, key=lambda r: -route_trips[r])
     ]
 
-    fleet = _fleet(db, tenant, shifts, now)
     return {
         "shifts": len([x for x in shifts if as_utc(x.starts_at) < now]),
-        "fleet": {**fleet, "trips_with_split": split_trips},
+        "fleet": {**fleet.result(), "trips_with_split": split_trips},
         "trucks": truck_rows,
         "loaders": loader_rows,
         "routes": route_rows_out,

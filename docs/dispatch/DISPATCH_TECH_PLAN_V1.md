@@ -885,6 +885,7 @@ For every page:
 
 - `GET /shifts/{id}/live` < 300 ms for 8 trucks and 3 loaders with 30 days of trips.
 - `/sync` with 200 ops < 2 s.
+- *Measured 2026-11-12* (private PostgreSQL 17, 60 shifts, 16,709 trips, 304 delays; 8 trucks on 3 excavators; in-process, 20 runs): live median 105 ms, p95 195 ms (77 queries); event feed 16 ms; move preview 44 ms; overview about 190–270 ms. 06 Productivity reads a period in a fixed set of grouped queries (`_Period` in `analytics_service.py`): one shift 0.24 s, a week 0.36 s, a month 0.74 s, 62 days 0.81 s (before: 1.1 s, 3.0 s, 8.9 s and 9.1 s, at about 35 queries per shift). `/sync` was not timed.
 - Indexes in section 2 cover the shift and time lookups.
 
 ---
