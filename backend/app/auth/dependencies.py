@@ -524,6 +524,31 @@ def require_fuel_recorder(
     return current_user
 
 
+FUEL_NON_READER_ROLES: Final[frozenset[str]] = frozenset({
+    ROLE_LOAD_CHECKER,
+})
+
+
+def require_fuel_reader(
+    current_user: User = Depends(
+        get_current_user
+    ),
+) -> User:
+    """
+    Allow every role that may use Fuel Management except Load
+    Checkers, a phone-only Dispatch role (the mirror of Dispatch
+    keeping Fuel Attendants off its desktop pages). Applied to every
+    Fuel router in app/main.py; the key-based device feed is separate.
+    """
+
+    if normalize_role(current_user.role) in FUEL_NON_READER_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Fuel Management is not available to Load Checker accounts",
+        )
+    return current_user
+
+
 def require_fuel_supervisor(
     current_user: User = Depends(
         get_current_user

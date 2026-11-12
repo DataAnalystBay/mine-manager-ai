@@ -6,6 +6,7 @@ import {
 import {
   BrowserRouter,
   Navigate,
+  Outlet,
   Route,
   Routes,
 } from "react-router-dom";
@@ -24,8 +25,13 @@ import useAuth
 
 import {
   FUEL_PHONE_HOME,
+  canUseFuel,
   isFuelAttendant,
 } from "./utils/fuelRoles";
+
+import {
+  DISPATCH_HOME,
+} from "./utils/dispatchRoles";
 
 import useModules
   from "./hooks/useModules";
@@ -345,6 +351,22 @@ function AdminRoute({
 
 
 /* ============================================================
+   Fuel pages refuse Load Checkers (a phone-only Dispatch role);
+   the API refuses them too. They go to their Dispatch home.
+   ============================================================ */
+
+function FuelAccess({ children }) {
+  const { user } = useAuth();
+
+  if (!canUseFuel(user?.role)) {
+    return <Navigate to={DISPATCH_HOME} replace />;
+  }
+
+  return children;
+}
+
+
+/* ============================================================
    App home: Fuel Attendants go straight to phone entry
    ============================================================ */
 
@@ -507,6 +529,14 @@ function App() {
                   ============================================= */}
 
               <Route
+                element={
+                  <FuelAccess>
+                    <Outlet />
+                  </FuelAccess>
+                }
+              >
+
+              <Route
                 path="fuel"
                 element={
                   <FuelHome />
@@ -601,6 +631,8 @@ function App() {
                 }
               />
 
+              </Route>
+
 
               {/* Mine Dispatch (pages/dispatch/routes.jsx) */}
               {dispatchAppRoutes()}
@@ -689,7 +721,9 @@ function App() {
               path="/app/fuel/phone"
               element={
                 <ProtectedRoute>
-                  <PhoneLayout />
+                  <FuelAccess>
+                    <PhoneLayout />
+                  </FuelAccess>
                 </ProtectedRoute>
               }
             >

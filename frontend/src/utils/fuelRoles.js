@@ -14,6 +14,11 @@ const normalize = (role) =>
 export const isFuelAttendant = (role) =>
   normalize(role) === "fuel attendant";
 
+// Every role uses Fuel except Load Checkers, a phone-only Dispatch role
+// (the API refuses them too: require_fuel_reader).
+export const canUseFuel = (role) =>
+  normalize(role) !== "load checker";
+
 // Superintendent and above may correct fuel records (reason required).
 export const canCorrectFuel = (role) =>
   ["superintendent", "mine manager", "general manager", "administrator"].includes(

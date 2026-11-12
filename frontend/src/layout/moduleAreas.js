@@ -3,6 +3,8 @@ import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 
+import { canUseFuel, isFuelAttendant } from "../utils/fuelRoles.js";
+
 /*
  * The product areas of the app, in switcher order. A module's pages
  * live under its path prefix; everything else under /app is Core.
@@ -39,9 +41,18 @@ export function areaKeyForPath(pathname) {
   return module ? module.key : "core";
 }
 
-/* Licensed areas a user can switch between. */
-export function availableAreas(modules, isAdministrator) {
-  const areas = MODULE_AREAS.filter((area) => modules[area.key]);
+/*
+ * Licensed areas a user can switch between. Phone-only roles do not
+ * get the other module: Load Checkers never see Fuel, Fuel Attendants
+ * never see Dispatch (the API refuses both).
+ */
+export function availableAreas(modules, isAdministrator, role) {
+  const areas = MODULE_AREAS.filter(
+    (area) =>
+      modules[area.key] &&
+      !(area.key === "fuel" && !canUseFuel(role)) &&
+      !(area.key === "dispatch" && isFuelAttendant(role))
+  );
   if (!modules.core && isAdministrator) {
     areas.push(ADMIN_AREA);
   }

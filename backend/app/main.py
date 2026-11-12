@@ -11,6 +11,7 @@ from app import models
 from app.database import engine
 from app.routers import reports
 from app.services.module_license_service import require_core_module
+from app.auth.dependencies import require_fuel_reader
 from app.routers.dispatch import routers as dispatch_routers
 from app.routers import (
     ai,
@@ -216,6 +217,11 @@ app.add_middleware(
 # are not affected.
 CORE_ONLY = [Depends(require_core_module)]
 
+# Fuel Management refuses Load Checker accounts (a phone-only Dispatch
+# role). The key-based device feed (fuel_feed.feed_router) is not a
+# signed-in user route and stays outside this.
+FUEL_READERS = [Depends(require_fuel_reader)]
+
 # Intentionally public commercial lead capture
 
 app.include_router(
@@ -357,15 +363,15 @@ app.include_router(
 # Module licensing, shared equipment registry and Fuel Management
 app.include_router(modules.router)
 app.include_router(equipment.router)
-app.include_router(fuel.router)
-app.include_router(fuel_stock.router)
-app.include_router(fuel_imports.router)
-app.include_router(fuel_analysis.router)
-app.include_router(fuel_anomalies.router)
-app.include_router(fuel_actions.router)
-app.include_router(fuel_reports.router)
+app.include_router(fuel.router, dependencies=FUEL_READERS)
+app.include_router(fuel_stock.router, dependencies=FUEL_READERS)
+app.include_router(fuel_imports.router, dependencies=FUEL_READERS)
+app.include_router(fuel_analysis.router, dependencies=FUEL_READERS)
+app.include_router(fuel_anomalies.router, dependencies=FUEL_READERS)
+app.include_router(fuel_actions.router, dependencies=FUEL_READERS)
+app.include_router(fuel_reports.router, dependencies=FUEL_READERS)
 app.include_router(fuel_feed.feed_router)
-app.include_router(fuel_feed.router)
+app.include_router(fuel_feed.router, dependencies=FUEL_READERS)
 
 
 # Mine Dispatch (routers listed in app/routers/dispatch/__init__.py)

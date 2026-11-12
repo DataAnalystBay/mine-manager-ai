@@ -18,7 +18,7 @@ test("Fuel phone screens are protected and render without the sidebar", async ()
   const app = await read("../src/App.jsx");
   assert.match(
     app,
-    /path="\/app\/fuel\/phone"\s*element={\s*<ProtectedRoute>\s*<PhoneLayout\s*\/>\s*<\/ProtectedRoute>/
+    /path="\/app\/fuel\/phone"\s*element={\s*<ProtectedRoute>\s*<FuelAccess>\s*<PhoneLayout\s*\/>\s*<\/FuelAccess>\s*<\/ProtectedRoute>/
   );
   for (const child of ["new", "today", "dip"]) {
     assert.match(app, new RegExp(`<Route path="${child}" element={<Phone`));
@@ -355,4 +355,28 @@ test("a phone's queue keeps its owner from login through a restart without signa
   for (const file of ["PhoneLayout", "PhoneNewFill", "PhoneToday"]) {
     assert.match(await read(`../src/pages/fuel/phone/${file}.jsx`), /phoneUserKey\(user\)/);
   }
+});
+
+test("Load Checkers are kept out of Fuel, Fuel Attendants out of Dispatch", async () => {
+  const { availableAreas } = await import("../src/layout/moduleAreas.js");
+  const { canUseFuel } = await import("../src/utils/fuelRoles.js");
+  const all = { core: true, fuel: true, dispatch: true };
+  const keys = (role) => availableAreas(all, role === "Administrator", role).map((area) => area.key);
+  assert.deepEqual(keys("Load Checker"), ["core", "dispatch"]);
+  assert.deepEqual(keys("Fuel Attendant"), ["core", "fuel"]);
+  assert.deepEqual(keys("Dispatcher"), ["core", "fuel", "dispatch"]);
+  assert.deepEqual(keys("Administrator"), ["core", "fuel", "dispatch"]);
+  assert.equal(canUseFuel("load_checker"), false);
+  assert.equal(canUseFuel("Viewer"), true);
+
+  // Every Fuel page and the Fuel phone screens sit behind FuelAccess.
+  const app = await read("../src/App.jsx");
+  const start = app.indexOf("<FuelAccess>\n                    <Outlet />");
+  const end = app.indexOf("</Route>", app.indexOf('path="fuel/import"'));
+  assert.ok(start > 0 && end > start, "Fuel desktop routes wrapped in FuelAccess");
+  const desktop = app.slice(start, end);
+  for (const path of ["fuel", "fuel/overview", "fuel/consumption", "fuel/anomalies", "fuel/actions", "fuel/report", "fuel/planning", "fuel/transactions", "fuel/setup", "fuel/tanks", "fuel/import"]) {
+    assert.ok(desktop.includes(`path="${path}"`), `${path} inside FuelAccess`);
+  }
+  assert.match(app, /<FuelAccess>\s*<PhoneLayout \/>\s*<\/FuelAccess>/);
 });
