@@ -33,6 +33,9 @@ from app.models.fuel import (
     FuelTransactionRevision,
 )
 
+# Data Management (shared data foundation).
+from app.models.data_management import DataBatch, DataIssue, DataRecordVersion, DataSource
+
 # Mine Dispatch (kept apart from the Fuel block so both can grow).
 from app.models.dispatch import (
     DispatchAlertRule,
@@ -136,4 +139,8 @@ __all__ += [
     "DispatchTrip",
     "DispatchTripEvent",
     "DispatchTripRevision",
+    "DataBatch",
+    "DataIssue",
+    "DataRecordVersion",
+    "DataSource",
 ]

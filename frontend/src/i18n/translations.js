@@ -1,5 +1,6 @@
 import { fuelTranslations } from "./fuelTranslations";
 import { dispatchTranslations } from "./dispatchTranslations";
+import { dataTranslations } from "./dataTranslations";
 
 export const translations = {
   EN: {
@@ -4446,5 +4447,9 @@ translations.MN.fuel = fuelTranslations.MN;
 // Mine Dispatch strings live in their own file.
 translations.EN.dispatch = dispatchTranslations.EN;
 translations.MN.dispatch = dispatchTranslations.MN;
+
+// Data Management strings live in their own file.
+translations.EN.data = dataTranslations.EN;
+translations.MN.data = dataTranslations.MN;
 
 export default translations;

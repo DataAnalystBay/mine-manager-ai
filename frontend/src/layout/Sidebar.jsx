@@ -21,6 +21,11 @@ import ModuleSwitcher
 import dispatchNavItems
   from "./dispatchNav";
 
+import dataNavItems
+  from "./dataNav";
+
+import { canUseData } from "../utils/dataRoles";
+
 import DispatchThemeSwitch
   from "./DispatchThemeSwitch";
 
@@ -219,10 +224,13 @@ const navItems = [
       "navigation.uploadReports",
 
     path:
-      "/app/upload",
+      "/app/data/imports",
 
     icon:
       CloudUploadIcon,
+
+    // Opens Data Management > Imports (Superintendent and above).
+    dataRole: true,
   },
 
   {
@@ -504,15 +512,19 @@ function Sidebar({ onNavigate }) {
       ? fuelNavItems
       : area === "dispatch"
         ? dispatchNavItems
-        : modules.core
+        : area === "data"
+          ? dataNavItems
+          : modules.core
           ? navItems
           : navItems.filter((item) => item.adminOnly);
 
   const visibleNavItems =
     areaNavItems.filter(
       (item) =>
-        !item.adminOnly ||
-        isAdministrator
+        (!item.dataRole ||
+          canUseData(user?.role)) &&
+        (!item.adminOnly ||
+        isAdministrator)
     );
 
 

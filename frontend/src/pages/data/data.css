@@ -1,0 +1,88 @@
+/* Data Management additions to the shared Fuel/Core page styles (fuel.css). */
+
+.data-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 14px;
+}
+
+.data-kpi {
+  display: grid;
+  gap: 6px;
+}
+
+.data-kpi__line {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.data-bar {
+  height: 8px;
+  min-width: 80px;
+  border-radius: 99px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.data-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #16a34a;
+}
+
+.data-bar.is-warn > span { background: #f97316; }
+.data-bar.is-bad > span { background: #dc2626; }
+
+.data-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.data-day {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.data-change {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.data-change del { color: #94a3b8; }
+.data-change ins { color: #166534; text-decoration: none; font-weight: 800; }
+
+.data-mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+}
+
+.data-sample {
+  font-size: 12px;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.data-dialog {
+  display: grid;
+  gap: 12px;
+  min-width: min(420px, 80vw);
+}

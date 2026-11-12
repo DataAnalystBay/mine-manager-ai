@@ -55,8 +55,8 @@ from app.services.dispatch.import_columns import (
     YES_VALUES,
 )
 
-# Decision T4: Fuel's generic helpers, imported until they move to a shared module.
-from app.services.fuel.import_service import (  # noqa: F401  (MAX_BYTES is re-exported)
+# Decision T4: the generic file helpers, shared with Fuel and Data Management.
+from app.services.data.files import (  # noqa: F401  (MAX_BYTES is re-exported)
     MAX_BYTES,
     Resolver,
     _canonical,

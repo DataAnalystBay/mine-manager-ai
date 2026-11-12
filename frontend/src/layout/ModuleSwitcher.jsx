@@ -26,7 +26,7 @@ function ModuleSwitcher({ onNavigate }) {
   const [anchor, setAnchor] = useState(null);
 
   const isAdministrator = user?.role === "Administrator";
-  const available = availableAreas(modules, isAdministrator);
+  const available = availableAreas(modules, isAdministrator, user?.role);
   if (available.length < 2) {
     return null;
   }

@@ -41,6 +41,7 @@ import {
 import {
   dispatchAppRoutes,
 } from "./pages/dispatch/routes";
+import { dataAppRoutes } from "./pages/data/routes";
 
 
 /* ============================================================
@@ -604,6 +605,9 @@ function App() {
 
               {/* Mine Dispatch (pages/dispatch/routes.jsx) */}
               {dispatchAppRoutes()}
+
+              {/* Data Management (pages/data/routes.jsx) */}
+              {dataAppRoutes()}
 
 
               {/* =============================================
