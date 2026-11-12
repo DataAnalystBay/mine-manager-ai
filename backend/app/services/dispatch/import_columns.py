@@ -24,7 +24,7 @@ FIELDS: dict[str, dict[str, tuple[bool, tuple[str, ...]]]] = {
     "plan": {
         "loader": (True, ("экскаватор", "ачигч", "ачилтын техник", "excavator", "loader", "loading unit")),
         "operator": (False, ("машинист", "оператор", "operator")),
-        "checker": (False, ("бүртгэгч", "ачилт бүртгэгч", "checker", "load checker")),
+        "checker": (False, ("бүртгэгч", "ачилтын бүртгэгч", "ачилт бүртгэгч", "checker", "load checker")),
         "load_point": (False, ("блок", "ачилтын цэг", "хэвтээ", "block", "bench", "load point")),
         "material": (False, ("материал", "material")),
         "dump_point": (False, ("буулгах цэг", "буулгалт", "dump point", "dump", "destination")),

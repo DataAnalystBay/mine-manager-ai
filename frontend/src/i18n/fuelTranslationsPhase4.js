@@ -429,10 +429,10 @@ export const fuelPhase4 = {
       serverNote: "Сервер 15 минут тутам ажилладаг хуваарьт ажлаар илгээнэ: python -m app.scripts.fuel_notifications",
       notConfigured: "Энэ сервер дээр имэйл тохируулаагүй (Microsoft 365 / MS_GRAPH). Тохиргоо хадгалагдана; тохируулах хүртэл юу ч илгээгдэхгүй.",
       roleNames: {
-        Administrator: "Админ",
+        Administrator: "Администратор",
         "General Manager": "Ерөнхий менежер",
-        "Mine Manager": "Уурхайн дарга",
-        Superintendent: "Ахлах",
+        "Mine Manager": "Уурхайн менежер",
+        Superintendent: "Ахлах мэргэжилтэн",
         Viewer: "Үзэгч",
       },
     },

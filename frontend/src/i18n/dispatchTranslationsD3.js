@@ -618,7 +618,7 @@ const MN = {
     nominal: "нэрлэсэн",
     times: "Цаг",
     cycleValue: "эргэлт {min} мин",
-    source: "Эх үүсвэр",
+    source: "Эх сурвалж",
     sources: {
       checker_phone: "Бүртгэгчийн утас",
       driver_phone: "Жолоочийн утас",
@@ -766,8 +766,8 @@ const MN = {
     removeLine: "Хасах",
     loader: "Экскаватор",
     operator: "Машинист",
-    checker: "Ачилт бүртгэгч",
-    checkerHint: "Ачилт бүртгэгч хэрэглэгч сонгох, эсвэл нэр бичих.",
+    checker: "Ачилтын бүртгэгч",
+    checkerHint: "Ачилтын бүртгэгч хэрэглэгч сонгох, эсвэл нэр бичих.",
     block: "Блок",
     material: "Материал",
     dumpPoint: "Буулгах цэг",
@@ -813,7 +813,7 @@ const MN = {
     warningsTitle: "Нийтлэхээс өмнө {n} анхааруулга.",
     warnings: {
       loader_without_trucks: "{equipment}-д машин хуваарилаагүй.",
-      loader_without_checker: "{equipment}-д ачилт бүртгэгч алга.",
+      loader_without_checker: "{equipment}-д ачилтын бүртгэгч алга.",
       line_incomplete: "{equipment}: блок, материал эсвэл буулгах цэг дутуу.",
       truck_uncertain: "{equipment} эргэлзээтэй: {note}",
       truck_in_repair: "{equipment} техникийн зогсолт хаагдаагүй байна.",
@@ -901,7 +901,7 @@ const MN = {
       plan: {
         loader: "Экскаватор",
         operator: "Машинист",
-        checker: "Ачилт бүртгэгч",
+        checker: "Ачилтын бүртгэгч",
         load_point: "Блок",
         material: "Материал",
         dump_point: "Буулгах цэг",

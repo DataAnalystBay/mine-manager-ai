@@ -405,7 +405,7 @@ export const fuelTranslations = {
     status: {
       validated: "Баталгаажсан",
       needs_review: "Хянах шаардлагатай",
-      corrected: "Зассан",
+      corrected: "Засагдсан",
       void: "Хүчингүй",
     },
     sources: {
@@ -450,7 +450,7 @@ export const fuelTranslations = {
       close: "Хаах",
       edit: "Засах",
       add: "Нэмэх",
-      loading: "Ачааллаж байна…",
+      loading: "Уншиж байна…",
       retry: "Дахин оролдох",
       none: "—",
       yes: "Тийм",
@@ -508,7 +508,7 @@ export const fuelTranslations = {
     },
     setup: {
       title: "Түлшний тохиргоо",
-      badge: "Админ",
+      badge: "Администратор",
       subtitle: "Техник, сав, үнэ болон бүх шалгалтын дүрэм",
       readOnly: "Тохиргоог зөвхөн админ өөрчилнө. Та харах боломжтой.",
       tabs: {
@@ -578,7 +578,7 @@ export const fuelTranslations = {
         correct: "Бүртгэл засах",
         correctRoles: "Ахлах ба түүнээс дээш (шалтгаан заавал)",
         setup: "Тохиргоо өөрчлөх",
-        setupRoles: "Админ",
+        setupRoles: "Администратор",
       },
       dataSources: "Өгөгдлийн эх үүсвэр",
       sources: {
@@ -631,14 +631,14 @@ export const fuelTranslations = {
       createdBy: "{by} · {source} · {at}",
       corrected: "{field} {from} → {to}",
       correctedBy: "{by} · {at} · Шалтгаан: {reason}",
-      originalKept: "Анхны утга хадгалагдана. Засвар хийхэд шалтгаан заавал бичих бөгөөд аудитын бүртгэлд үлдэнэ.",
+      originalKept: "Анхны утга хадгалагдана. Залруулга хийхэд шалтгаан заавал бичих бөгөөд аудитын бүртгэлд үлдэнэ.",
       correct: "Бүртгэл засах",
       correctTitle: "Энэ бүртгэлийг засах",
       reason: "Шалтгаан (заавал)",
       reasonPlaceholder: "ж.нь: бичих алдаа, насосны тоолуурын зурагтай тулгасан",
       voidRecord: "Энэ бүртгэлийг хүчингүй болгох (давхар бүртгэсэн)",
-      saveCorrection: "Засвар хадгалах",
-      correctionSaved: "Засвар хадгалагдлаа. Анхны утга түүхэнд үлдсэн.",
+      saveCorrection: "Залруулга хадгалах",
+      correctionSaved: "Залруулга хадгалагдлаа. Анхны утга түүхэнд үлдсэн.",
       noCorrectRights: "Бүртгэлийг зөвхөн ахлах ба түүнээс дээш засна.",
       fieldNames: {
         litres: "Литр",

@@ -111,7 +111,7 @@ const EN = {
     approverRoles: "Who approves the shift report",
     approverHint: "Open question D8: change this when the mine answers. At least one role.",
     approvers: {
-      superintendent: "Shift supervisor",
+      superintendent: "Superintendent (shift supervisor)",
       "mine manager": "Mine manager",
       "general manager": "General manager",
       administrator: "Administrator",
@@ -209,15 +209,15 @@ const MN = {
     machines: "{n} машин",
   },
   alertsList: {
-    title: "Сэрэмжлүүлэг",
+    title: "Анхааруулга",
     count: "{n} идэвхтэй",
-    none: "Нээлттэй сэрэмжлүүлэг алга.",
+    none: "Нээлттэй анхааруулга алга.",
     since: "{time}-аас",
     acked: "{name} {time}-д харсан",
     emailed: "имэйлээр илгээсэн",
     estimated: "ачилтын бүртгэлээс тооцсон",
     ack: "Харсан",
-    note: "Дүрэм, босгыг Тохиргоо → Сэрэмжлүүлгийн дүрэмд заана. GPS шаарддаг дүрэм GPS холбогдох хүртэл унтраалттай.",
+    note: "Дүрэм, босгыг Тохиргоо → Анхааруулгын дүрэмд заана. GPS шаарддаг дүрэм GPS холбогдох хүртэл унтраалттай.",
     text: {
       loader_no_trucks: "{label}: {minutes} мин машингүй",
       too_many_trucks: "{label}: {trucks} машин, тохирол ≈ {mf} (босго {limit})",
@@ -235,10 +235,10 @@ const MN = {
     approverRoles: "Ээлжийн тайланг хэн батлах",
     approverHint: "Нээлттэй асуулт D8: уурхай хариулахад энд өөрчилнө. Дор хаяж нэг үүрэг.",
     approvers: {
-      superintendent: "Ээлжийн мастер",
-      "mine manager": "Уурхайн дарга",
+      superintendent: "Ахлах мэргэжилтэн (ээлжийн мастер)",
+      "mine manager": "Уурхайн менежер",
       "general manager": "Ерөнхий менежер",
-      administrator: "Систем удирдлага",
+      administrator: "Администратор",
     },
     reportApproversValue: "{roles} · ээлж дууснаас {minutes} минутын дотор",
   },
@@ -248,7 +248,7 @@ const MN = {
     confirm_required: "Тоо, тэмдэглэлийг шалгасан гэж тэмдэглэнэ үү.",
     report_approved: "Энэ тайлан аль хэдийн батлагдсан.",
     review_pending: "Рейсийн бүртгэлд хянах шаардлагатай рейс үлдсэн байна.",
-    alert_cleared: "Энэ сэрэмжлүүлэг аль хэдийн арилсан.",
+    alert_cleared: "Энэ анхааруулга аль хэдийн арилсан.",
   },
 };
 
