@@ -16,7 +16,8 @@ Which value is used, in this order:
    likely cycle, so anything worked out from it is a best case.
 
 The window is counted back from the shift being looked at, so a past
-shift or its report keeps its answer. One query per shift.
+shift or its report keeps its answer. One query per shift, or three for
+a whole period through prefetch().
 """
 
 from __future__ import annotations
@@ -43,33 +44,69 @@ SOURCE_ROUTE_MIN = "route_min"
 _OUTLIER_FLAGS = {rules.FLAG_CYCLE_BELOW_MIN, rules.FLAG_CYCLE_ABOVE_MAX}
 
 
-class References:
-    """Reference cycles for one shift, loaded once."""
+def _cycle_rows(db: Session, tenant: dict, shift_ids):
+    """(route_id, shift_id, cycle_min, flags) of the clean-cycle candidates in some shifts."""
 
-    def __init__(self, db: Session, tenant: dict, shift: DispatchShift, routes: Optional[dict] = None):
+    return (
+        db.query(DispatchTrip.route_id, DispatchTrip.shift_id, DispatchTrip.cycle_min, DispatchTrip.flags)
+        .filter_by(**scope(tenant))
+        .filter(
+            DispatchTrip.shift_id.in_(shift_ids),
+            DispatchTrip.status != "void",
+            DispatchTrip.route_id.isnot(None),
+            DispatchTrip.cycle_min.isnot(None),
+            DispatchTrip.cycle_spans_delay.is_(False),
+        )
+        .all()
+    )
+
+
+def prefetch(db: Session, tenant: dict, shifts: list[DispatchShift]) -> dict[int, list]:
+    """Each shift's window rows, for many shifts in three queries (productivity reads a whole period)."""
+
+    if not shifts:
+        return {}
+    first = min(s.starts_at for s in shifts)
+    last = max(s.starts_at for s in shifts)
+    inside = (
+        db.query(DispatchShift.id, DispatchShift.starts_at).filter_by(**scope(tenant))
+        .filter(DispatchShift.starts_at >= first, DispatchShift.starts_at <= last).all()
+    )
+    before = (
+        db.query(DispatchShift.id, DispatchShift.starts_at).filter_by(**scope(tenant))
+        .filter(DispatchShift.starts_at < first)
+        .order_by(DispatchShift.starts_at.desc()).limit(REFERENCE_SHIFTS - 1).all()
+    )
+    ordered = sorted(inside + before, key=lambda row: row.starts_at)
+    by_shift: dict[int, list] = {}
+    for row in _cycle_rows(db, tenant, [row.id for row in ordered]):
+        by_shift.setdefault(row.shift_id, []).append(row)
+    out = {}
+    for shift in shifts:
+        upto = [row.id for row in ordered if row.starts_at <= shift.starts_at][-REFERENCE_SHIFTS:]
+        out[shift.id] = [r for shift_id in upto for r in by_shift.get(shift_id, [])]
+    return out
+
+
+class References:
+    """Reference cycles for one shift, loaded once (or from prefetch() rows)."""
+
+    def __init__(
+        self, db: Session, tenant: dict, shift: DispatchShift, routes: Optional[dict] = None, rows: Optional[list] = None,
+    ):
         self.shift_id = shift.id
         self.routes = routes if routes is not None else {
             r.id: r for r in db.query(DispatchRoute).filter_by(**scope(tenant)).all()
         }
-        window = (
-            select(DispatchShift.id)
-            .filter_by(**scope(tenant))
-            .where(DispatchShift.starts_at <= shift.starts_at)
-            .order_by(DispatchShift.starts_at.desc())
-            .limit(REFERENCE_SHIFTS)
-        )
-        rows = (
-            db.query(DispatchTrip.route_id, DispatchTrip.shift_id, DispatchTrip.cycle_min, DispatchTrip.flags)
-            .filter_by(**scope(tenant))
-            .filter(
-                DispatchTrip.shift_id.in_(window),
-                DispatchTrip.status != "void",
-                DispatchTrip.route_id.isnot(None),
-                DispatchTrip.cycle_min.isnot(None),
-                DispatchTrip.cycle_spans_delay.is_(False),
+        if rows is None:
+            window = (
+                select(DispatchShift.id)
+                .filter_by(**scope(tenant))
+                .where(DispatchShift.starts_at <= shift.starts_at)
+                .order_by(DispatchShift.starts_at.desc())
+                .limit(REFERENCE_SHIFTS)
             )
-            .all()
-        )
+            rows = _cycle_rows(db, tenant, window)
         self.history: dict[int, list[float]] = {}
         self.this_shift: dict[int, list[float]] = {}
         for route_id, shift_id, cycle, flags in rows:

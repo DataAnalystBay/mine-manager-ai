@@ -15,13 +15,14 @@ from __future__ import annotations
 
 import importlib.util
 import unittest
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import inspect
+from sqlalchemy import event, inspect
 
-from app.models.dispatch_records import DispatchTrip
+from app.models.dispatch_records import DispatchShift, DispatchTrip
 from app.services.dispatch import notification_service
 from test_dispatch_records import BACKEND, BASE_TABLES, SETUP_TABLES, TENANTS, at, make_engine
 from test_dispatch_reports import ReportCase
@@ -172,6 +173,39 @@ class ProductivityTests(AnalyticsCase):
         self.assertEqual(fleet["tph"], round(160 / 19.0, 1))
         self.assertIsNone(data["baseline"])
         self.assertEqual(data["routes"][0]["trips"], 2)
+
+    def test_query_count_does_not_grow_with_the_period(self):
+        """A period is read in a fixed set of grouped queries, not ~35 per shift."""
+
+        shift = self.sample_shift()
+        with self.Session() as db:
+            current = db.get(DispatchShift, shift)
+            for back in range(1, 7):
+                old = DispatchShift(**TENANTS[1], pattern_id=current.pattern_id, shift_date=current.shift_date - timedelta(days=back),
+                                    starts_at=current.starts_at - timedelta(days=back), ends_at=current.ends_at - timedelta(days=back))
+                db.add(old)
+                db.flush()
+                for minutes in (30, 60, 90):
+                    db.add(DispatchTrip(**TENANTS[1], shift_id=old.id, truck_equipment_id=self.eq["MT86-01"],
+                                        loader_equipment_id=self.eq["EX-01"], material_id=self.ore, route_id=self.ore_route,
+                                        loaded_at=old.starts_at + timedelta(minutes=minutes), cycle_min=30, nominal_t=42))
+            db.commit()
+
+        def statements(url):
+            seen = []
+            listener = lambda *args, **kwargs: seen.append(1)  # noqa: E731
+            event.listen(self.engine, "before_cursor_execute", listener)
+            try:
+                data = self.ok(self.client.get(url))
+            finally:
+                event.remove(self.engine, "before_cursor_execute", listener)
+            return len(seen), data
+
+        one, _ = statements("/api/dispatch/productivity?from=2026-11-10&to=2026-11-10")
+        week, data = statements("/api/dispatch/productivity?from=2026-11-04&to=2026-11-10")
+        self.assertEqual(data["fleet"]["trips"], 4 + 6 * 3)
+        self.assertGreaterEqual(data["shifts"], 7)  # the fixture's own nearby shifts add one more
+        self.assertLessEqual(week, one + 3)
 
     def test_date_range_and_limits(self):
         self.sample_shift()

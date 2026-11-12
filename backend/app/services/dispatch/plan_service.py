@@ -204,6 +204,12 @@ def _working_minutes(shift: DispatchShift, items: list[DispatchPlanItem]) -> flo
     return max(total - planned, 0.0)
 
 
+def working_hours(shift: DispatchShift, items: list[DispatchPlanItem]) -> float:
+    """The plan's working hours as check_plan() reports them, without the rest of the check."""
+
+    return round(_working_minutes(shift, items) / 60.0, 2)
+
+
 def check_plan(db: Session, tenant: dict, plan: DispatchShiftPlan, refs=None) -> dict:
     """Warnings shown before publishing, and the planned totals."""
 
