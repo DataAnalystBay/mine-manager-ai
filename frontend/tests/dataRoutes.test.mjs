@@ -20,8 +20,11 @@ test("Data Management pages are routed and in the sidebar", async () => {
     read("../src/layout/ModuleSwitcher.jsx"),
   ]);
   assert.match(app, /dataAppRoutes\(\)/);
+  assert.match(app, /dataPhoneRoutes\(\)/); // the phone screen sits outside the main layout
+  assert.match(routes, /path="\/app\/data\/phone"/);
+  assert.match(routes, /path="data" element={<DataHome \/>}/); // by role: My work or Data health
   const paths = [...nav.matchAll(/path: "\/app\/([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(paths.length, 7);
+  assert.equal(paths.length, 8);
   for (const path of paths) {
     assert.match(routes, new RegExp(`path="${path.replaceAll("/", "\\/")}"`), path);
   }

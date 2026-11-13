@@ -59,6 +59,8 @@ export const listPeople = () => data(client.get("/data/people"));
 
 export const getGrid = (params) => data(client.get("/data/grid", { params }));
 
+export const getMyWork = () => data(client.get("/data/my-work"));
+
 export const getTodo = (scope) => data(client.get("/data/todo", { params: scope ? { scope } : {} }));
 
 export const listImports = (dataset) => data(client.get("/data/imports", { params: dataset ? { dataset } : {} }));

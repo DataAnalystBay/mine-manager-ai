@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 import { getGrid, getHistory, getOverview, getTodo } from "../../api/dataApi";
 import { BandBars, DailyGrid, GridLegend, MonthGrid, TodoList } from "./DataGrid";
-import { Card, Chip, DataPage, ErrorBar, Kpi, Loading } from "./DataUi";
+import { Card, Chip, DataPage, ErrorBar, Kpi, Loading, ViewTabs } from "./DataUi";
 import { monthLabel, useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
@@ -84,10 +84,13 @@ function DataOverview() {
       subtitle={t("overview.subtitle")}
       layer={t("layers.all")}
       actions={
-        <label className="dp-inline-field">
-          {t("common.month")}
-          <input className="dp-input dp-select--inline" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-        </label>
+        <>
+          <ViewTabs current="site" />
+          <label className="dp-inline-field">
+            {t("common.month")}
+            <input className="dp-input dp-select--inline" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          </label>
+        </>
       }
     >
       <div role="toolbar" aria-label={t("overview.title")} className="dp-commandbar">

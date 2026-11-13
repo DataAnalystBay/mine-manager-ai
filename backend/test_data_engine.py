@@ -466,6 +466,28 @@ class DataEngineTests(unittest.TestCase):
         uploader = grid_service.todo(self.db, TENANT_A, CORE_ONLY, NOW, user=SimpleNamespace(id=5), scope="mine", manager=False)
         self.assertEqual([i["kind"] for i in uploader], ["errors"])
 
+    def test_my_work_for_a_superintendent_and_for_a_manager(self):
+        owner = self.make_owner()
+        self.publish(csv("02.11.2026,1000,950,4000,3900", "04.11.2026,1000,950,4000,3900"))
+        row = self.production_source()
+        row.owner_user_id, row.owner_name = owner, "Б.Ганзориг"
+        self.db.commit()
+        mine = grid_service.my_work(self.db, TENANT_A, CORE_ONLY, NOW, user=SimpleNamespace(id=owner), manager=False)
+        self.assertEqual(mine["role"], "super")
+        self.assertEqual([s["key"] for s in mine["sources"]], ["core.production"])
+        self.assertEqual([t["kind"] for t in mine["tasks"]], ["late", "missing"])
+        self.assertEqual(len(mine["days"]), 14)
+        self.assertEqual(mine["imports"], [])  # the file was uploaded by someone else (id 5)
+        # Published at NOW (11.06 12:00): 11.02 and 11.04 came after their due times; 11.03 and 11.05 never came.
+        self.assertEqual(mine["on_time"], {"on_time": 0, "late": 2, "missing": 2, "expected": 4})
+        uploader = grid_service.my_work(self.db, TENANT_A, CORE_ONLY, NOW, user=SimpleNamespace(id=5), manager=False)
+        self.assertEqual((len(uploader["imports"]), uploader["sources"]), (1, []))
+        boss = grid_service.my_work(self.db, TENANT_A, CORE_ONLY, NOW, user=person(), manager=True)
+        self.assertEqual(boss["role"], "manager")
+        self.assertEqual([(t["owner_name"], t["expected"]) for t in boss["team"]], [("Б.Ганзориг", 4)])
+        self.assertIn("unowned", [t["kind"] for t in boss["tasks"]])
+        self.assertEqual({s["key"] for s in boss["sources"]}, {"core.production", "core.fleet", "core.plant", "core.safety"})
+
 
 if __name__ == "__main__":
     unittest.main()

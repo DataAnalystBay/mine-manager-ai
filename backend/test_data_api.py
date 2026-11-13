@@ -287,6 +287,11 @@ class DataApiTests(unittest.TestCase):
         self.as_user("Mine Manager", 12)
         client.get("/api/data/sources")
         self.assertIn("unowned", [i["kind"] for i in client.get("/api/data/todo").json()])
+        self.assertEqual(client.get("/api/data/my-work").json()["role"], "manager")
+        self.as_user("Superintendent", 41)
+        self.assertEqual(client.get("/api/data/my-work").json()["role"], "super")
+        self.as_user("Viewer", 21)
+        self.assertEqual(client.get("/api/data/my-work").status_code, 403)
 
 
 if __name__ == "__main__":

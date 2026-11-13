@@ -257,6 +257,10 @@ def _head(row, shown: dict) -> dict:
         "owner_user_id": row.owner_user_id,
         "status": shown["status"],
         "days_late": shown["days_late"],
+        "due_time": shown["due_time"],
+        "due_day": shown["due_day"],
+        "last_day": shown["last_day"],
+        "last_at": shown["last_at"],
     }
 
 
@@ -351,3 +355,88 @@ def todo(db: Session, tenant: dict, modules: dict, now, *, user=None, scope: str
         items = [i for i in items if (uid is not None and i.get("owner_user_id") == uid) or (manager and i["kind"] == "unowned")]
     items.sort(key=lambda i: -i["rank"])
     return items
+
+
+# ------------------------------------------------------------
+# My work (board 01b): the signed-in person's own list
+# ------------------------------------------------------------
+
+def _stats(rows: list[dict]) -> dict:
+    cells = [c for row in rows for c in row["cells"]]
+    on_time = sum(1 for c in cells if c in ("ok", "partial"))
+    late = sum(1 for c in cells if c == "late")
+    missing = sum(1 for c in cells if c == "missing")
+    return {"on_time": on_time, "late": late, "missing": missing, "expected": on_time + late + missing}
+
+
+def _recent_imports(db: Session, tenant: dict, user_id) -> list[dict]:
+    rows = (
+        db.query(DataBatch)
+        .filter(*_scope_filter(DataBatch, tenant), DataBatch.created_by_user_id == user_id)
+        .order_by(DataBatch.created_at.desc(), DataBatch.id.desc())
+        .limit(5)
+        .all()
+    )
+    return [{"id": b.id, "filename": b.filename, "dataset": b.dataset, "status": b.status, "summary": b.summary or {},
+             "when": iso(b.published_at or b.created_at)} for b in rows]
+
+
+def _recent_decisions(db: Session, tenant: dict) -> list[dict]:
+    from app.models.data_management import DataSource
+
+    undone = (
+        db.query(DataBatch)
+        .filter(*_scope_filter(DataBatch, tenant), DataBatch.undone_at.isnot(None))
+        .order_by(DataBatch.undone_at.desc())
+        .limit(5)
+        .all()
+    )
+    changed = (
+        db.query(DataSource)
+        .filter(*_scope_filter(DataSource, tenant), DataSource.updated_by_name.isnot(None))
+        .order_by(DataSource.updated_at.desc())
+        .limit(5)
+        .all()
+    )
+    out = [{"kind": "undone", "file": b.filename, "by": b.undone_by_name, "when": iso(b.undone_at)} for b in undone]
+    out += [{"kind": "source", "source": s.key, "by": s.updated_by_name, "when": iso(s.updated_at)} for s in changed]
+    out.sort(key=lambda item: item["when"] or "", reverse=True)
+    return out[:6]
+
+
+def my_work(db: Session, tenant: dict, modules: dict, now, *, user, manager: bool) -> dict:
+    """
+    Superintendent: what is waiting on the reports they own, those sources
+    (last 14 days or 12 months), their on-time record this month and their
+    recent imports. Mine Manager and above: decisions for the whole site,
+    sources to watch, each owner's on-time record this month, and recent
+    decisions (undos, source changes). Phase 2 items are not included.
+    """
+
+    local = health.local_now(now)
+    today = local.date()
+    strip = grid(db, tenant, modules, today - timedelta(days=13), today, now)
+    month = grid(db, tenant, modules, today.replace(day=1), today, now)
+    month_rows = month["daily"] + month["monthly"]
+    base = {"days": strip["days"], "months": strip["months"]}
+    uid = getattr(user, "id", None)
+
+    if not manager:
+        tasks = todo(db, tenant, modules, now, user=user, scope="mine", manager=False)
+        mine = [r for r in strip["daily"] + strip["monthly"] if r["owner_user_id"] == uid]
+        keys = {r["key"] for r in mine}
+        return {**base, "role": "super", "tasks": tasks, "sources": mine,
+                "on_time": _stats([r for r in month_rows if r["key"] in keys and r["mode"] == "cells"]),
+                "imports": _recent_imports(db, tenant, uid)}
+
+    tasks = todo(db, tenant, modules, now, user=user, scope="site", manager=True)
+    watch = [r for r in strip["daily"] + strip["monthly"]
+             if r["status"] == "late" or (r["expected"] != "none" and not r["owner_name"] and not r["owner_user_id"])]
+    owners: dict[str, list[dict]] = {}
+    for row in month_rows:
+        if row["mode"] == "cells" and row["expected"] != "none" and row["owner_name"]:
+            owners.setdefault(row["owner_name"], []).append(row)
+    team = [{"owner_name": name, "sources": [r["key"] for r in rows], **_stats(rows)} for name, rows in sorted(owners.items())]
+    return {**base, "role": "manager", "tasks": tasks, "sources": watch, "team": team,
+            "site": _stats([r for r in month_rows if r["mode"] == "cells" and r["expected"] != "none"]),
+            "recent": _recent_decisions(db, tenant)}

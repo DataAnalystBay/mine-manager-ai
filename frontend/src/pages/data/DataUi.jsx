@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 import { useConfig } from "../../context/ConfigContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { resolveCompanyDisplayName, resolveMineDisplayName } from "../../utils/customerIdentity";
@@ -54,6 +56,17 @@ export function DataPage({ title, subtitle, layer, layerTone, badge, actions, ch
         </header>
         {canUse ? children : <MessageBar tone="info">{t("common.noAccess")}</MessageBar>}
       </div>
+    </div>
+  );
+}
+
+/* "Whole site / My work" switch between Data health and My work. */
+export function ViewTabs({ current }) {
+  const { t } = useDataText();
+  return (
+    <div className="dp-segmented" role="tablist" aria-label={t("myWork.title")}>
+      <Link role="tab" aria-selected={current === "site"} className="dp-segmented__item" to="/app/data/health">{t("myWork.site")}</Link>
+      <Link role="tab" aria-selected={current === "mine"} className="dp-segmented__item" to="/app/data/my-work">{t("myWork.mine")}</Link>
     </div>
   );
 }

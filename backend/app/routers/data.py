@@ -141,6 +141,17 @@ def todo(
                              scope=scope, manager=is_manager(current_user))
 
 
+@router.get("/my-work")
+def my_work(
+    tenant: dict = Depends(data_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_report_uploader),
+):
+    """The signed-in person's list: owned reports (Superintendent) or site decisions (managers)."""
+    return grid_service.my_work(db, tenant, site_modules(tenant, db), utc_now(), user=current_user,
+                                manager=is_manager(current_user))
+
+
 @router.get("/datasets")
 def datasets(
     tenant: dict = Depends(data_tenant),

@@ -1,4 +1,5 @@
 import MonitorHeartOutlinedIcon from "@mui/icons-material/MonitorHeartOutlined";
+import AssignmentTurnedInOutlinedIcon from "@mui/icons-material/AssignmentTurnedInOutlined";
 import SourceOutlinedIcon from "@mui/icons-material/SourceOutlined";
 import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
@@ -7,16 +8,21 @@ import CategoryOutlinedIcon from "@mui/icons-material/CategoryOutlined";
 import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 
 /*
- * Data Management navigation (Phase 1). Groups: Monitor, Work with data,
- * Reference. Only a group's first item carries its sectionKey.
+ * Data Management navigation (Target Design v1). Groups: Monitor, Work
+ * with data, Reference. Only a group's first item carries its sectionKey.
+ * /app/data itself sends people to My work or Data health by role.
  */
 const dataNavItems = [
   {
-    labelKey: "data.nav.overview",
-    path: "/app/data",
-    icon: MonitorHeartOutlinedIcon,
-    end: true,
+    labelKey: "data.nav.myWork",
+    path: "/app/data/my-work",
+    icon: AssignmentTurnedInOutlinedIcon,
     sectionKey: "data.nav.monitor",
+  },
+  {
+    labelKey: "data.nav.overview",
+    path: "/app/data/health",
+    icon: MonitorHeartOutlinedIcon,
   },
   {
     labelKey: "data.nav.sources",
