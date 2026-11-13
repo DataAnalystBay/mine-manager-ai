@@ -244,6 +244,12 @@ function DataImports() {
     loadHistory();
   }, [canUse, loadHistory, errorText]);
 
+  const batchParam = params.get("batch");
+  useEffect(() => {
+    if (!canUse || !batchParam) return;
+    getImport(batchParam).then(setBatch).catch((err) => setMessage({ kind: "error", text: errorText(err) }));
+  }, [canUse, batchParam, errorText]);
+
   const dataset = useMemo(() => {
     const keys = (datasets || []).map((d) => d.key);
     return keys.includes(chosen) ? chosen : keys[0] || "";

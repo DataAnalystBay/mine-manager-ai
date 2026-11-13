@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import io
 import logging
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
@@ -19,13 +19,21 @@ from openpyxl.styles import Font
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user, require_mine_management, require_report_uploader
+from app.auth.dependencies import (
+    ROLE_ADMINISTRATOR,
+    ROLE_GENERAL_MANAGER,
+    ROLE_MINE_MANAGER,
+    get_current_user,
+    normalize_role,
+    require_mine_management,
+    require_report_uploader,
+)
 from app.database import get_db
 from app.models.user import User
 from app.services import module_license_service, tenant_service
-from app.services.data import batch_service, health_service, notification_service
+from app.services.data import batch_service, grid_service, health_service, notification_service
 from app.services.data import datasets as ds_mod
-from app.services.data.common import error, utc_now
+from app.services.data.common import error, month_bounds, utc_now
 from app.services.data.files import MAX_BYTES
 
 logger = logging.getLogger(__name__)
@@ -94,6 +102,43 @@ def overview(
     current_user: User = Depends(require_report_uploader),
 ):
     return health_service.overview(db, tenant, site_modules(tenant, db), _month(month), utc_now())
+
+
+MANAGER_ROLES = frozenset({ROLE_MINE_MANAGER, ROLE_GENERAL_MANAGER, ROLE_ADMINISTRATOR})
+
+
+def is_manager(user) -> bool:
+    return normalize_role(getattr(user, "role", "")) in MANAGER_ROLES
+
+
+@router.get("/grid")
+def grid(
+    month: Optional[str] = None,
+    last: Optional[int] = Query(default=None, ge=7, le=62),
+    tenant: dict = Depends(data_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_report_uploader),
+):
+    """Every source, day by day (a month, or the last N days); monthly sources by month."""
+    now = utc_now()
+    if last:
+        end = health_service.site_today(now)
+        first = end - timedelta(days=last - 1)
+    else:
+        first, end = month_bounds(_month(month))
+    return grid_service.grid(db, tenant, site_modules(tenant, db), first, end, now)
+
+
+@router.get("/todo")
+def todo(
+    scope: Literal["site", "mine"] = "site",
+    tenant: dict = Depends(data_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_report_uploader),
+):
+    """What to fix first, ranked; scope=mine keeps what the signed-in user owns."""
+    return grid_service.todo(db, tenant, site_modules(tenant, db), utc_now(), user=current_user,
+                             scope=scope, manager=is_manager(current_user))
 
 
 @router.get("/datasets")

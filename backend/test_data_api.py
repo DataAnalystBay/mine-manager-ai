@@ -271,6 +271,23 @@ class DataApiTests(unittest.TestCase):
         self.assertEqual((saved.json()["due_time"], saved.json()["alert_enabled"], saved.json()["owner_user_id"]), ("09:00", False, 41))
         self.assertEqual(client.get("/api/data/email-log").json(), [])
 
+    def test_grid_and_to_do_routes(self):
+        client = self.client
+        self.as_user("Viewer", 21)
+        self.assertEqual(client.get("/api/data/grid").status_code, 403)
+        self.assertEqual(client.get("/api/data/todo").status_code, 403)
+        self.as_user("Superintendent", 41)
+        shown = client.get("/api/data/grid", params={"month": "2026-11"})
+        self.assertEqual(shown.status_code, 200, shown.text)
+        self.assertEqual((shown.json()["first"], shown.json()["last"]), ("2026-11-01", "2026-11-30"))
+        self.assertEqual(len(client.get("/api/data/grid", params={"last": 14}).json()["days"]), 14)
+        self.assertEqual(client.get("/api/data/grid", params={"last": 3}).status_code, 422)
+        self.assertNotIn("unowned", [i["kind"] for i in client.get("/api/data/todo").json()])  # owners are set by managers
+        self.assertEqual(client.get("/api/data/todo", params={"scope": "mine"}).status_code, 200)
+        self.as_user("Mine Manager", 12)
+        client.get("/api/data/sources")
+        self.assertIn("unowned", [i["kind"] for i in client.get("/api/data/todo").json()])
+
 
 if __name__ == "__main__":
     unittest.main()

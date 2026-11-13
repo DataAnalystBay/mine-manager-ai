@@ -25,7 +25,7 @@ from app.models.data_management import DataBatch, DataIssue, DataRecordVersion
 from app.services.audit_log_service import log_audit
 from app.services.data import checks, files
 from app.services.data import datasets as ds_mod
-from app.services.data.common import error, iso, site_today, user_name
+from app.services.data.common import as_utc, error, iso, site_today, user_name
 from app.services.data.datasets import DATE_FIELD, Dataset
 
 logger = logging.getLogger(__name__)
@@ -244,7 +244,7 @@ def publish(db: Session, tenant: dict, batch: DataBatch, user, now: datetime, ac
                 **_scope(tenant), dataset=ds.key, record_date=record.day, batch_id=batch.id,
                 action="created" if record.change == "new" else "updated",
                 old_values=record.old, new_values=record.values, changed_by_name=name,
-                reason=f"Import {batch.filename}",
+                changed_at=as_utc(now), reason=f"Import {batch.filename}",
             ))
             if record.change == "new":
                 inserted += 1
@@ -307,7 +307,7 @@ def undo(db: Session, tenant: dict, batch: DataBatch, user, now: datetime) -> di
             db.add(DataRecordVersion(
                 **_scope(tenant), dataset=ds.key, record_date=version.record_date, batch_id=batch.id,
                 action=action, old_values=version.new_values, new_values=new_values, changed_by_name=name,
-                reason=f"Undo of import {batch.filename}",
+                changed_at=as_utc(now), reason=f"Undo of import {batch.filename}",
             ))
         batch.status = "undone"
         batch.undone_at = now

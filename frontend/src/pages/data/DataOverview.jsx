@@ -1,17 +1,44 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { getOverview } from "../../api/dataApi";
-import { Bar, Card, DataPage, ErrorBar, Kpi, Loading, SourceStatus } from "./DataUi";
+import { getGrid, getHistory, getOverview, getTodo } from "../../api/dataApi";
+import { BandBars, DailyGrid, GridLegend, MonthGrid, TodoList } from "./DataGrid";
+import { Card, Chip, DataPage, ErrorBar, Kpi, Loading } from "./DataUi";
 import { monthLabel, useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
-/* Data Management · Data health: what arrived, what is missing, what needs fixing. */
+/*
+ * Data Management · Data health (Target Design v1, board 01): one ranked
+ * "to do today" list, four KPIs, every source day by day (and monthly
+ * reports month by month), and the latest published changes.
+ */
 
-const SHOWN_DAYS = 6;
+const ACTIONS = { created: "ok", updated: "info", restored: "warn", removed: "bad" };
+
+/*
+ * Core reports received ÷ expected for the chosen month. A mine whose Core
+ * reports come monthly has nothing due in the current month yet, so it
+ * shows the latest month that is due instead.
+ */
+function coreCompleteness(quality, grid) {
+  const expected = quality.reduce((sum, q) => sum + q.expected, 0);
+  const present = quality.reduce((sum, q) => sum + q.present, 0);
+  if (expected || !grid) return { expected, present, dueMonth: null };
+  const rows = grid.monthly.filter((r) => r.module === "core");
+  let index = -1;
+  grid.months.forEach((_, i) => {
+    if (rows.some((r) => ["ok", "late", "missing"].includes(r.cells[i]))) index = i;
+  });
+  if (index < 0) return { expected: 0, present: 0, dueMonth: null };
+  return {
+    expected: rows.length,
+    present: rows.filter((r) => r.cells[index] === "ok" || r.cells[index] === "late").length,
+    dueMonth: grid.months[index],
+  };
+}
 
 function DataOverview() {
-  const { t, n, day, dateTime, localInput, isMongolian, datasetName, sourceName, dayFull } = useDataText();
+  const { t, n, localInput, isMongolian, datasetName, dateTime, dayFull } = useDataText();
   const { canUse } = useDataAccess();
   const [month, setMonth] = useState(() => localInput().slice(0, 7));
   const [state, setState] = useState({ month: null, data: null, error: null });
@@ -19,8 +46,20 @@ function DataOverview() {
   useEffect(() => {
     if (!canUse) return undefined;
     let active = true;
-    getOverview(month)
-      .then((data) => active && setState({ month, data, error: null }))
+    const [year, mon] = month.split("-").map(Number);
+    const last = new Date(year, mon, 0).getDate();
+    Promise.all([
+      getOverview(month),
+      getGrid({ month }),
+      getTodo(),
+      getHistory({ from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` }),
+      getHistory({}),
+    ])
+      .then(([overview, grid, todo, monthChanges, recent]) => active && setState({
+        month,
+        data: { overview, grid, todo, changes: monthChanges.length, recent: recent.slice(0, 6), loadedAt: new Date().toISOString() },
+        error: null,
+      }))
       .catch((error) => active && setState({ month, data: null, error }));
     return () => {
       active = false;
@@ -28,17 +67,16 @@ function DataOverview() {
   }, [month, canUse]);
 
   const data = state.data;
-  const sources = data?.sources || [];
+  const overview = data?.overview;
+  const sources = overview?.sources || [];
   const ok = sources.filter((s) => s.status === "ok").length;
   const late = sources.filter((s) => s.status === "late").length;
-  const never = sources.filter((s) => s.status === "never").length;
-  const quality = data?.quality || [];
-  const expected = quality.reduce((sum, q) => sum + q.expected, 0);
-  const present = quality.reduce((sum, q) => sum + q.present, 0);
+  const never = sources.filter((s) => s.status === "never" || s.status === "off").length;
+  const { expected, present, dueMonth } = coreCompleteness(overview?.quality || [], data?.grid);
   const completeness = expected ? Math.round((present / expected) * 1000) / 10 : null;
-  const attention = sources.filter((s) => s.status === "late" || s.status === "error" || (s.status === "never" && s.expected === "daily"));
-  const lastDay = Object.fromEntries(sources.map((s) => [s.key, s.last_day]));
   const label = monthLabel(month, isMongolian);
+  const bandLabel = monthLabel(dueMonth || month, isMongolian);
+  const issues = overview?.issues || { errors: 0, warnings: 0, waiting_imports: 0 };
 
   return (
     <DataPage
@@ -52,115 +90,79 @@ function DataOverview() {
         </label>
       }
     >
+      <div role="toolbar" aria-label={t("overview.title")} className="dp-commandbar">
+        <Link className="dp-btn dp-btn--primary" to="/app/data/imports">{t("sources.upload")}</Link>
+        <Link className="dp-btn" to="/app/data/sources">{t("nav.sources")}</Link>
+        <Link className="dp-btn" to="/app/data/quality">{t("nav.quality")}</Link>
+        <span className="dp-commandbar__spacer" />
+        {data ? <span className="dp-commandbar__meta">{dateTime(data.loadedAt)}</span> : null}
+      </div>
       <ErrorBar error={state.error} />
       {!data && !state.error ? <Loading /> : null}
       {data ? (
         <div className="data-stack" style={{ opacity: state.month === month ? 1 : 0.6 }}>
+          <section className="dp-band" aria-label={t("overview.bandComplete", { month: bandLabel })}>
+            <div className="data-band-row">
+              <div className="dp-band__fig">
+                <span>{t("overview.bandComplete", { month: bandLabel })}</span>
+                <strong className="data-band__big">{completeness === null ? "—" : `${n(completeness, 0)}%`}</strong>
+                <small>{t("overview.bandLine", { present: n(present, 0), expected: n(expected, 0) })}</small>
+              </div>
+              <div className="dp-band__fig">
+                <span>{t("overview.bandSources")}</span>
+                <strong>{ok} / {sources.length}</strong>
+                <small>{t("overview.kpiSourcesLine", { late, never })}</small>
+              </div>
+              <div className="dp-band__fig">
+                <span>{t("overview.bandTodo")}</span>
+                <strong>{data.todo.length}</strong>
+                <small>{t("overview.missingRule")}</small>
+              </div>
+              <BandBars grid={data.grid} />
+            </div>
+          </section>
+
+          <Card title={t("overview.todoTitle", { n: data.todo.length })} actions={<span className="dp-muted">{t("overview.todoHint")}</span>} flush>
+            <TodoList items={data.todo} />
+          </Card>
+
           <div className="data-kpis">
-            <Kpi label={t("overview.kpiSources")} value={`${ok} / ${sources.length}`} line={t("overview.kpiSourcesLine", { late, never })} />
+            <Kpi label={t("overview.kpiSources")} value={`${ok} / ${sources.length}`} line={t("overview.kpiSourcesLine", { late, never })}
+              chip={late ? t("sources.statuses.late") : t("sources.statuses.ok")} chipTone={late ? "warn" : "ok"} />
             <Kpi label={t("overview.kpiCompleteness")} value={completeness === null ? "—" : `${n(completeness, 1)}%`} line={t("overview.kpiCompletenessLine")} />
-            <Kpi label={t("overview.kpiErrors")} value={n(data.issues.errors, 0)} line={t("overview.kpiErrorsLine", { n: data.issues.waiting_imports })} />
-            <Kpi label={t("overview.kpiWarnings")} value={n(data.issues.warnings, 0)} line={t("overview.kpiWarningsLine")} />
+            <Kpi label={t("overview.kpiWaiting")} value={n(issues.waiting_imports, 0)} line={t("overview.kpiWaitingLine", { errors: n(issues.errors, 0), warnings: n(issues.warnings, 0) })}
+              chip={issues.errors ? t("severity.error") : null} chipTone="bad" />
+            <Kpi label={t("overview.kpiChanges")} value={n(data.changes, 0)} line={t("overview.kpiChangesLine")} />
           </div>
 
-          {quality.length ? (
-            <Card title={t("overview.reportsTitle", { month: label })} flush note={t("overview.missingRule")}>
-              <div className="dp-table-wrap">
-                <table className="dp-table">
-                  <thead>
-                    <tr>
-                      <th>{t("overview.cols.dataset")}</th>
-                      <th>{t("overview.cols.complete")}</th>
-                      <th className="num">{t("overview.cols.days")}</th>
-                      <th>{t("overview.cols.missing")}</th>
-                      <th>{t("overview.cols.last")}</th>
-                      <th><span className="dp-sr-only">{t("overview.import")}</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {quality.map((q) => (
-                      <tr key={q.dataset}>
-                        <td><strong>{datasetName(q.dataset)}</strong></td>
-                        <td>
-                          {!q.started ? <span className="dp-muted">{t("overview.noData")}</span>
-                            : q.score === null ? <span className="dp-muted">{t("overview.notDue")}</span>
-                              : <Bar pct={q.score} />}
-                        </td>
-                        <td className="num">
-                          {q.started ? `${q.present} / ${q.expected}` : "—"}
-                          {q.every === "monthly" ? <div className="dp-muted">{t("overview.monthly")}</div> : null}
-                        </td>
-                        <td>
-                          {q.missing.length ? (
-                            <div className="data-days">
-                              {q.missing.slice(0, SHOWN_DAYS).map((d) => (
-                                <span key={d} className="data-day">{q.every === "monthly" ? monthLabel(d.slice(0, 7), isMongolian) : day(d)}</span>
-                              ))}
-                              {q.missing.length > SHOWN_DAYS ? <span className="data-day">{t("overview.moreMissing", { n: q.missing.length - SHOWN_DAYS })}</span> : null}
-                            </div>
-                          ) : q.started ? <span className="dp-muted">{t("overview.noneMissing")}</span> : "—"}
-                        </td>
-                        <td>{lastDay[q.dataset] ? dayFull(lastDay[q.dataset]) : "—"}</td>
-                        <td><Link className="dp-btn dp-btn--outline" to={`/app/data/imports?dataset=${q.dataset}`}>{t("overview.import")}</Link></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+          {data.grid.daily.length ? (
+            <Card title={t("overview.gridDaily", { month: label })} flush note={t("overview.missingRule")}>
+              <DailyGrid grid={data.grid} />
+              <GridLegend />
             </Card>
           ) : null}
 
-          <div className="dp-grid2">
-            <Card title={t("overview.attention")} actions={<Link to="/app/data/sources">{t("nav.sources")}</Link>} flush>
-              {attention.length ? (
-                <ul className="dp-sources">
-                  {attention.map((s) => (
-                    <li key={s.key}>
-                      <span>
-                        <strong>{sourceName(s.key)}</strong>
-                        <span className="dp-muted"> · {s.module === "core" && s.last_day ? dayFull(s.last_day) : s.last_at ? dateTime(s.last_at) : t("sources.statuses.never")}</span>
-                      </span>
-                      <SourceStatus source={s} />
-                    </li>
-                  ))}
-                </ul>
-              ) : <div className="dp-empty">{t("overview.allGood")}</div>}
+          {data.grid.monthly.length ? (
+            <Card title={t("overview.gridMonthly")} flush note={t("overview.gridMonthlyNote")}>
+              <MonthGrid grid={data.grid} />
             </Card>
+          ) : null}
 
-            {data.fuel || data.dispatch ? (
-              <Card title={t("overview.modulesTitle")}>
-                <div className="data-stack">
-                  {data.fuel ? (
-                    <div className="data-rule">
-                      <strong>{t("overview.fuel")}</strong>
-                      <span className="dp-muted">
-                        {t("overview.fuelLine", {
-                          records: n(data.fuel.records, 0),
-                          pct: data.fuel.passing_pct === null ? "—" : n(data.fuel.passing_pct, 0),
-                          review: n(data.fuel.needs_review, 0),
-                          dips: n(data.fuel.missing_dip_days, 0),
-                        })}
-                      </span>
-                      <Link to="/app/fuel/import">{t("overview.openFuel")}</Link>
-                    </div>
-                  ) : null}
-                  {data.dispatch ? (
-                    <div className="data-rule">
-                      <strong>{t("overview.dispatch")}</strong>
-                      <span className="dp-muted">
-                        {t("overview.dispatchLine", {
-                          trips: n(data.dispatch.trips, 0),
-                          pct: data.dispatch.passing_pct === null ? "—" : n(data.dispatch.passing_pct, 0),
-                          review: n(data.dispatch.needs_review, 0),
-                        })}
-                      </span>
-                      <Link to="/app/dispatch/trips">{t("overview.openDispatch")}</Link>
-                    </div>
-                  ) : null}
-                </div>
-              </Card>
-            ) : null}
-          </div>
+          <Card title={t("overview.activityTitle")} actions={<Link to="/app/data/history">{t("nav.history")}</Link>} flush>
+            {data.recent.length ? (
+              <ul className="data-activity">
+                {data.recent.map((row) => (
+                  <li key={row.id}>
+                    <span className="dp-muted">{dateTime(row.changed_at)}</span>
+                    <span>
+                      <strong>{row.changed_by_name || "—"}</strong> · <Chip tone={ACTIONS[row.action]}>{t(`history.actions.${row.action}`)}</Chip>{" "}
+                      {datasetName(row.dataset)} · {dayFull(row.record_date)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : <div className="dp-empty">{t("overview.noActivity")}</div>}
+          </Card>
         </div>
       ) : null}
     </DataPage>

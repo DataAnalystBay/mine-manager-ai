@@ -22,7 +22,7 @@ from app.models.auth_company import Company
 from app.models.data_management import DataEmailLog, DataIssue, DataRecordVersion
 from app.models.mine import MineSettings
 from app.models.user import User
-from app.services.data import batch_service, health_service, notification_service
+from app.services.data import batch_service, grid_service, health_service, notification_service
 from app.services.data.datasets import DATASETS
 
 NOW = datetime(2026, 11, 6, 4, 0, tzinfo=UTC)  # 11-06 12:00 Ulaanbaatar
@@ -419,6 +419,52 @@ class DataEngineTests(unittest.TestCase):
         self.assertEqual(notification_service.run_tenant(self.db, TENANT_A, at, sender=sender, modules=CORE_ONLY), [])
         self.assertEqual(sent, [])
         self.assertEqual(notification_service.data_tenants(self.db), [{"company_id": 1, "mine_id": 1}])
+
+    # ---------------- v2: the all-sources grid and the to-do list ----------------
+
+    def publish_at(self, raw: bytes, at: datetime, tenant=TENANT_A):
+        batch = batch_service.create_batch(self.db, tenant, "core.production", "p.csv", raw, person())
+        batch_service.run_check(self.db, tenant, batch, at)
+        return batch_service.publish(self.db, tenant, batch, person(), at, accept_warnings=True)
+
+    def test_the_grid_shows_each_day(self):
+        self.publish_at(csv("02.11.2026,1000,950,4000,3900"), datetime(2026, 11, 3, 0, 0, tzinfo=UTC))  # 08:00 next day: on time
+        self.publish_at(csv("03.11.2026,1000,950,4000,3900"), datetime(2026, 11, 5, 4, 0, tzinfo=UTC))  # a day after its due time
+        at = datetime(2026, 11, 6, 1, 0, tzinfo=UTC)  # 09:00 on 11.06: 11.05's report is not due yet
+        shown = grid_service.grid(self.db, TENANT_A, CORE_ONLY, date(2026, 11, 1), date(2026, 11, 7), at)
+        self.assertEqual(shown["days"][0], "2026-11-01")
+        production = next(r for r in shown["daily"] if r["key"] == "core.production")
+        self.assertEqual(production["cells"], ["not_started", "ok", "late", "missing", "waiting", "waiting", "future"])
+        self.assertEqual((production["present"], production["expected_count"]), (2, 3))
+        fleet = next(r for r in shown["daily"] if r["key"] == "core.fleet")
+        self.assertEqual(set(fleet["cells"][:6]), {"not_started"})  # nothing ever sent: not started, never 0 or missing
+
+    def test_a_monthly_source_is_shown_month_by_month(self):
+        self.publish_at(csv("01.09.2026,1000,950,4000,3900"), datetime(2026, 10, 2, 4, 0, tzinfo=UTC))
+        self.publish_at(csv("01.10.2026,1000,950,4000,3900"), datetime(2026, 11, 6, 4, 0, tzinfo=UTC))
+        shown = grid_service.grid(self.db, TENANT_A, CORE_ONLY, date(2026, 12, 1), date(2026, 12, 31),
+                                  datetime(2026, 12, 12, 4, 0, tzinfo=UTC))
+        self.assertEqual(shown["months"][-1], "2026-12")
+        production = next(r for r in shown["monthly"] if r["key"] == "core.production")
+        self.assertEqual(production["cells"], ["not_started"] * 8 + ["ok", "late", "missing", "waiting"])
+        self.assertNotIn("core.production", [r["key"] for r in shown["daily"]])
+
+    def test_to_do_puts_late_reports_first_and_keeps_mine(self):
+        owner = self.make_owner()
+        self.publish(csv("02.11.2026,1000,950,4000,3900", "04.11.2026,1000,950,4000,3900"))
+        row = self.production_source()
+        row.owner_user_id, row.owner_name = owner, "Б.Ганзориг"
+        self.db.commit()
+        self.upload(csv("05.11.2026,abc,950,4000,3900"))  # waiting with an error, uploaded by person() (id 5)
+        items = grid_service.todo(self.db, TENANT_A, CORE_ONLY, NOW)
+        self.assertEqual([i["kind"] for i in items], ["late", "errors", "missing", "unowned"])
+        self.assertEqual((items[0]["source"], items[0]["period"]), ("core.production", "2026-11-05"))
+        self.assertEqual(items[2]["days"], ["2026-11-03"])  # the late day itself is not listed twice
+        self.assertEqual(items[3]["sources"], ["core.fleet", "core.plant", "core.safety"])
+        mine = grid_service.todo(self.db, TENANT_A, CORE_ONLY, NOW, user=SimpleNamespace(id=owner), scope="mine", manager=False)
+        self.assertEqual([i["kind"] for i in mine], ["late", "missing"])
+        uploader = grid_service.todo(self.db, TENANT_A, CORE_ONLY, NOW, user=SimpleNamespace(id=5), scope="mine", manager=False)
+        self.assertEqual([i["kind"] for i in uploader], ["errors"])
 
 
 if __name__ == "__main__":

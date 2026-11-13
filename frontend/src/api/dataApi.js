@@ -57,6 +57,10 @@ export const updateSource = (id, body) => data(client.patch(`/data/sources/${id}
 
 export const listPeople = () => data(client.get("/data/people"));
 
+export const getGrid = (params) => data(client.get("/data/grid", { params }));
+
+export const getTodo = (scope) => data(client.get("/data/todo", { params: scope ? { scope } : {} }));
+
 export const listImports = (dataset) => data(client.get("/data/imports", { params: dataset ? { dataset } : {} }));
 
 export const getImport = (id) => data(client.get(`/data/imports/${id}`));

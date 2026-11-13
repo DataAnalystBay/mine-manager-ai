@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { listPeople, listSources, updateSource } from "../../api/dataApi";
+import { getGrid, listPeople, listSources, updateSource } from "../../api/dataApi";
+import { Strip } from "./DataGrid";
 import { Card, Check, Chip, DataPage, DetailPanel, ErrorBar, Field, Loading, Message, PivotTabs, SourceStatus } from "./DataUi";
 import { dueText, useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
@@ -21,8 +22,28 @@ function ownerChoice(source) {
   return source.owner_name ? TEXT_OWNER : "";
 }
 
-function SourcePanel({ source, people, canManage, onClose, onSaved }) {
-  const { t, errorText, sourceName, dateTime } = useDataText();
+function SourceStrip({ source, grid, day, t }) {
+  const monthlyRow = grid.monthly.find((r) => r.key === source.key);
+  const dailyRow = grid.daily.find((r) => r.key === source.key);
+  if (monthlyRow) {
+    return (
+      <div className="data-stack" style={{ gap: 6 }}>
+        <strong style={{ fontSize: 13 }}>{t("sources.strip12")}</strong>
+        <Strip row={monthlyRow} labels={grid.months.map((m) => `${m.slice(0, 4)}.${m.slice(5)}`)} />
+      </div>
+    );
+  }
+  if (!dailyRow || dailyRow.mode === "off") return null;
+  return (
+    <div className="data-stack" style={{ gap: 6 }}>
+      <strong style={{ fontSize: 13 }}>{t("sources.strip14")}</strong>
+      <Strip row={dailyRow} labels={grid.days.map((d) => day(d))} />
+    </div>
+  );
+}
+
+function SourcePanel({ source, people, canManage, onClose, onSaved, grid }) {
+  const { t, errorText, sourceName, dateTime, day } = useDataText();
   const [form, setForm] = useState(() => ({
     owner: ownerChoice(source),
     owner_name: source.owner_name || "",
@@ -80,6 +101,8 @@ function SourcePanel({ source, people, canManage, onClose, onSaved }) {
       </div>
       {source.status === "late" && source.due_at ? <p className="dp-muted" style={{ margin: 0 }}>{t("sources.lateSince", { when: dateTime(source.due_at) })}</p> : null}
       {source.status === "ok" && source.due_at ? <p className="dp-muted" style={{ margin: 0 }}>{t("sources.nextDue", { when: dateTime(source.due_at) })}</p> : null}
+
+      {grid ? <SourceStrip source={source} grid={grid} day={day} t={t} /> : null}
 
       <Field label={t("sources.ownerPick")}>
         {({ id }) => (
@@ -149,6 +172,7 @@ function DataSources() {
   const [message, setMessage] = useState(null);
   const [module, setModule] = useState("all");
   const [ownerFilter, setOwnerFilter] = useState("all");
+  const [grid, setGrid] = useState(null);
 
   const load = useCallback(() => {
     listSources().then(setRows).catch(setError);
@@ -161,6 +185,10 @@ function DataSources() {
   useEffect(() => {
     if (canManage) listPeople().then(setPeople).catch(() => setPeople([]));
   }, [canManage]);
+
+  useEffect(() => {
+    if (canUse) getGrid({ last: 14 }).then(setGrid).catch(() => setGrid(null));
+  }, [canUse, rows]);
 
   const passOwner = useCallback(
     (row) => ownerFilter === "all" || (ownerFilter === "late" && row.status === "late") || (ownerFilter === "unowned" && !row.owner_name && !row.owner_user_id),
@@ -260,6 +288,7 @@ function DataSources() {
                   key={`${current.id}-${current.due_time}-${current.owner_user_id}-${current.expected}`}
                   source={current}
                   people={people}
+                  grid={grid}
                   canManage={canManage}
                   onClose={() => setSelected(null)}
                   onSaved={(saved) => {
