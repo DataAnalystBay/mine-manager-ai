@@ -316,6 +316,25 @@ class DataApiTests(unittest.TestCase):
         cleared = client.put("/api/data/setup/history", json={"done": False}).json()
         self.assertIsNone(next(s for s in cleared["steps"] if s["key"] == "history")["marked_by"])
 
+    def test_upload_with_a_chosen_header_row(self):
+        self.as_user("Superintendent", 41)
+        raw = ("Production report,,,,\n" + HEADER + "03.11.2026,1000,950,4000,3900\n").encode("utf-8")
+        asked = self.new_import(raw, name="titled.csv")
+        self.assertEqual(asked.status_code, 201, asked.text)
+        self.assertEqual((asked.json()["options"]["header_row"], asked.json()["options"]["ask_header"]), (2, True))
+        chosen = self.client.post("/api/data/imports", data={"dataset": "core.production", "header_row": "2"},
+                                  files={"file": ("titled.csv", raw, "text/csv")})
+        self.assertEqual(chosen.status_code, 201, chosen.text)
+        self.assertEqual(chosen.json()["options"]["ask_header"], False)
+        bad = self.client.post("/api/data/imports", data={"dataset": "core.production", "header_row": "11"},
+                               files={"file": ("titled.csv", raw, "text/csv")})
+        self.assertEqual((bad.status_code, bad.json()["detail"]["code"]), (422, "header_row_invalid"))
+        confirmed = self.client.put(f"/api/data/imports/{asked.json()['id']}/mapping",
+                                    json={"mapping": asked.json()["mapping"], "options": {"confirm_layout": True}})
+        self.assertEqual(confirmed.json()["options"]["ask_header"], False)
+        for batch_id in (asked.json()["id"], chosen.json()["id"]):
+            self.client.post(f"/api/data/imports/{batch_id}/discard")
+
 
 if __name__ == "__main__":
     unittest.main()

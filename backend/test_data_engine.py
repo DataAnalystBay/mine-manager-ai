@@ -550,6 +550,83 @@ class DataEngineTests(unittest.TestCase):
         other = setup_service.setup(self.db, TENANT_B, CORE_ONLY, at)
         self.assertEqual([s["key"] for s in other["steps"] if s["done"]], ["sources"])
 
+    # ---------------- v2: upload problems (board 04b) ----------------
+
+    @staticmethod
+    def workbook(sheets: dict) -> bytes:
+        import io
+
+        from openpyxl import Workbook
+
+        book = Workbook()
+        book.remove(book.active)
+        for name, rows in sheets.items():
+            sheet = book.create_sheet(name)
+            for row in rows:
+                sheet.append(row)
+        out = io.BytesIO()
+        book.save(out)
+        return out.getvalue()
+
+    def test_a_file_with_several_sheets_suggests_the_dated_one_and_remembers_the_choice(self):
+        header = ["report_date", "ore_plan", "ore_actual", "waste_plan", "waste_actual"]
+        raw = self.workbook({
+            "Summary": [["Month", "Total"], ["November", "123"]],
+            "Daily": [header, ["03.11.2026", 1000, 950, 4000, 3900], ["04.11.2026", 1000, 960, 4000, 3950],
+                      ["05.11.2026", 1000, 970, 4000, 3980]],
+            "Notes": [["Prepared by the planning team"]],
+        })
+        batch = batch_service.create_batch(self.db, TENANT_A, "core.production", "mine.xlsx", raw, person())
+        options = batch.options
+        self.assertEqual((options["sheet"], options["ask_sheet"], options["ask_header"]), ("Daily", True, False))
+        self.assertEqual([(s["name"], s["dated"]) for s in options["sheets"]], [("Summary", False), ("Daily", True), ("Notes", False)])
+        self.assertEqual(batch.columns, header)
+        self.assertEqual(len(batch.rows), 3)
+        self.assertFalse(options["layout_confirmed"])
+        # The person confirms the suggestion; the next file with the same sheets is read the same way, without asking.
+        batch = batch_service.set_mapping(self.db, TENANT_A, batch, batch.mapping, {"confirm_layout": True})
+        self.assertEqual((batch.options["ask_sheet"], batch.options["layout_confirmed"]), (False, True))
+        batch_service.run_check(self.db, TENANT_A, batch, NOW)
+        batch_service.publish(self.db, TENANT_A, batch, person(), NOW, accept_warnings=True)
+        again = batch_service.create_batch(self.db, TENANT_A, "core.production", "mine2.xlsx", raw, person())
+        self.assertEqual((again.options["ask_sheet"], again.options["layout_from"], again.options["remembered_from"]),
+                         (False, batch.id, batch.id))
+        # Choosing a sheet by name: no question; an unknown sheet is refused.
+        picked = batch_service.create_batch(self.db, TENANT_A, "core.production", "mine.xlsx", raw, person(), sheet="Summary")
+        self.assertEqual((picked.options["sheet"], picked.options["ask_sheet"], picked.columns), ("Summary", False, ["Month", "Total"]))
+        with self.assertRaises(HTTPException) as caught:
+            batch_service.create_batch(self.db, TENANT_A, "core.production", "mine.xlsx", raw, person(), sheet="Nope")
+        self.assertEqual(caught.exception.detail["code"], "sheet_missing")
+
+    def test_a_header_below_a_title_is_suggested_and_can_be_chosen(self):
+        raw = ("Production report, November 2026,,,\n,,,,\n" + HEADER + "03.11.2026,1000,950,4000,3900\n").encode("utf-8")
+        batch = batch_service.create_batch(self.db, TENANT_A, "core.production", "titled.csv", raw, person())
+        options = batch.options
+        self.assertEqual((options["header_row"], options["ask_header"], options["sheets"]), (3, True, []))
+        self.assertEqual(batch.columns[:2], ["report_date", "ore_plan"])
+        self.assertEqual(options["top"][0][0], "Production report")
+        self.assertEqual(len(batch.rows), 1)
+        chosen = batch_service.create_batch(self.db, TENANT_A, "core.production", "titled.csv", raw, person(), header_row=3)
+        self.assertEqual((chosen.options["ask_header"], chosen.options["layout_confirmed"], chosen.options["top"]), (False, True, []))
+        first = batch_service.create_batch(self.db, TENANT_A, "core.production", "titled.csv", raw, person(), header_row=1)
+        self.assertEqual(first.columns[0], "Production report")  # the person's choice wins
+        for bad in (2, 11):  # a blank row, or past the first 10
+            with self.assertRaises(HTTPException) as caught:
+                batch_service.create_batch(self.db, TENANT_A, "core.production", "titled.csv", raw, person(), header_row=bad)
+            self.assertEqual(caught.exception.detail["code"], "header_row_invalid")
+        # A normal file asks nothing.
+        plain, _ = self.upload(csv("03.11.2026,1000,950,4000,3900"))
+        self.assertEqual((plain.options["ask_header"], plain.options["ask_sheet"], plain.options["header_row"]), (False, False, 1))
+
+    def test_a_file_that_looks_like_another_report_says_so(self):
+        fleet = "report_date,availability,utilization\n03.11.2026,91,78\n".encode("utf-8")
+        batch = batch_service.create_batch(self.db, TENANT_A, "core.production", "fleet.csv", fleet, person())
+        self.assertEqual(batch.options["looks_like"], {"dataset": "core.fleet", "columns": ["availability", "utilization"]})
+        right = batch_service.create_batch(self.db, TENANT_A, "core.fleet", "fleet.csv", fleet, person())
+        self.assertNotIn("looks_like", right.options)
+        production, _ = self.upload(csv("03.11.2026,1000,950,4000,3900"))
+        self.assertNotIn("looks_like", production.options)
+
 
 if __name__ == "__main__":
     unittest.main()

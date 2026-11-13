@@ -14,7 +14,7 @@ import {
   undoImport,
 } from "../../api/dataApi";
 import { BatchStatus, Card, Check, DataPage, Field, Loading, Message, MessageBar, RuleText, Severity } from "./DataUi";
-import { useDataAccess } from "./dataHelpers";
+import { fileProblem, useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
 /*
@@ -46,11 +46,78 @@ function Steps({ current }) {
   );
 }
 
-function Mapping({ batch, onChecked, setMessage }) {
-  const { t, fieldName, errorText } = useDataText();
+/* Board 04b: several sheets, or no header on the first row: the person chooses. */
+function Layout({ batch, canResend, busy, onConfirm, onResend, onOther }) {
+  const { t, n } = useDataText();
+  const options = batch.options || {};
+  const [sheet, setSheet] = useState(options.sheet || "");
+  const [row, setRow] = useState(options.header_row || 1);
+  const sheetChanged = Boolean(options.ask_sheet) && sheet !== options.sheet;
+  const rowChanged = Boolean(options.ask_header) && !sheetChanged && Number(row) !== options.header_row;
+  const changed = sheetChanged || rowChanged;
+  const rowText = (cells) => {
+    const filled = cells.filter(Boolean);
+    return filled.slice(0, 4).join(" · ") + (filled.length > 4 ? "…" : "");
+  };
+  const go = () => {
+    if (!changed) onConfirm();
+    else if (sheetChanged) onResend({ sheet });
+    else onResend({ sheet: options.sheet || undefined, header_row: Number(row) });
+  };
+
+  return (
+    <Card title={options.ask_sheet ? t("imports.layout.sheetTitle") : t("imports.layout.headerTitle")} actions={<span className="dp-muted">{batch.filename}</span>}>
+      <div className="data-stack">
+        {options.ask_sheet ? <MessageBar tone="info">{t("imports.layout.sheetLine", { n: (options.sheets || []).length })}</MessageBar> : null}
+        {options.ask_header && !sheetChanged ? <MessageBar tone="info">{t("imports.layout.headerLine", { row: options.header_row })}</MessageBar> : null}
+        {options.ask_sheet ? (
+          <fieldset className="data-choice">
+            <legend className="dp-field__label">{t("imports.layout.sheetLabel")}</legend>
+            {(options.sheets || []).map((s) => (
+              <label key={s.name} className={`data-choice__item${sheet === s.name ? " is-selected" : ""}`}>
+                <input type="radio" name={`sheet-${batch.id}`} value={s.name} checked={sheet === s.name} onChange={() => setSheet(s.name)} />
+                <span>
+                  <strong>{s.name}</strong>
+                  <span className="dp-muted">
+                    {" · "}{t("imports.layout.sheetRows", { n: n(s.rows, 0) })}{s.dated ? `, ${t("imports.layout.dated")}` : ""}
+                    {s.name === options.sheet ? ` — ${t("imports.layout.suggested")}` : ""}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+        {options.ask_header && !sheetChanged ? (
+          <Field label={t("imports.layout.headerLabel")}>
+            {({ id }) => (
+              <select id={id} className="dp-select" value={row} onChange={(e) => setRow(Number(e.target.value))}>
+                {(options.top || []).map((cells, i) => (cells.some(Boolean) ? (
+                  <option key={i} value={i + 1}>{t("imports.layout.rowOption", { row: i + 1, text: rowText(cells) })}</option>
+                ) : null))}
+              </select>
+            )}
+          </Field>
+        ) : null}
+        <p className="dp-muted" style={{ margin: 0 }}>{t("imports.layout.fix")}</p>
+        {changed && !canResend ? <MessageBar tone="warning">{t("imports.layout.chooseAgain")}</MessageBar> : null}
+        <div className="data-actions">
+          <button type="button" className="dp-btn dp-btn--primary" onClick={go} disabled={busy || (changed && !canResend)}>
+            {busy ? t("imports.uploading") : t("imports.layout.continue")}
+          </button>
+          <button type="button" className="dp-btn" onClick={onOther} disabled={busy}>{t("imports.layout.otherFile")}</button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function Mapping({ batch, onChecked, setMessage, onSwitch }) {
+  const { t, fieldName, errorText, datasetName } = useDataText();
   const [mapping, setMapping] = useState(() => ({ ...(batch.mapping || {}) }));
   const [dateFormat, setDateFormat] = useState(batch.options?.date_format || "DD.MM.YYYY");
   const [busy, setBusy] = useState(false);
+  const [keep, setKeep] = useState(false);
+  const like = batch.options?.looks_like;
 
   const sample = (index) =>
     index === null || index === undefined || index === ""
@@ -73,6 +140,24 @@ function Mapping({ batch, onChecked, setMessage }) {
   return (
     <Card title={t("imports.mapTitle")} actions={<span className="dp-muted">{batch.filename}</span>}>
       <div className="data-stack">
+        {like && !keep ? (
+          <MessageBar
+            tone="warning"
+            action={
+              <div className="data-actions">
+                {onSwitch ? (
+                  <button type="button" className="dp-btn dp-btn--primary" onClick={() => onSwitch(like.dataset)}>
+                    {t("imports.looksLike.switch", { report: datasetName(like.dataset) })}
+                  </button>
+                ) : null}
+                <button type="button" className="dp-btn" onClick={() => setKeep(true)}>{t("imports.looksLike.keep", { current: datasetName(batch.dataset) })}</button>
+              </div>
+            }
+          >
+            <strong>{t("imports.looksLike.title", { report: datasetName(like.dataset) })}</strong>{" "}
+            {t("imports.looksLike.line", { columns: (like.columns || []).join(", "), current: datasetName(batch.dataset) })}
+          </MessageBar>
+        ) : null}
         <MessageBar tone={batch.options?.remembered_from ? "success" : "info"}>
           {batch.options?.remembered_from ? t("imports.remembered") : t("imports.mapHint")}
         </MessageBar>
@@ -233,6 +318,9 @@ function DataImports() {
   const [history, setHistory] = useState(null);
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
+  // The file behind the open import, so it can be sent again with a sheet or header choice.
+  const [sent, setSent] = useState(null);
+  const [retry, setRetry] = useState(false);
 
   const loadHistory = useCallback(() => {
     listImports().then(setHistory).catch(() => setHistory([]));
@@ -256,16 +344,53 @@ function DataImports() {
   }, [datasets, chosen]);
 
   const step = !batch ? 0 : batch.status === "draft" ? 1 : batch.status === "checked" ? 2 : 3;
+  const asking = Boolean(batch && batch.status === "draft" && (batch.options?.ask_sheet || batch.options?.ask_header));
+
+  const send = async (key, theFile, choice) => {
+    setBusy(true);
+    setMessage(null);
+    setRetry(false);
+    try {
+      setBatch(await createImport(key, theFile, choice));
+      setSent({ file: theFile, dataset: key });
+      setFile(null);
+      loadHistory();
+      return true;
+    } catch (err) {
+      setMessage({ kind: "error", text: errorText(err) });
+      setRetry(err?.dataCode === "upload_network");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const upload = async (event) => {
     event.preventDefault();
     if (!file || !dataset) return;
+    const problem = fileProblem(file);
+    if (problem) {
+      setMessage({ kind: "error", text: t(`errors.${problem}`) });
+      return;
+    }
+    await send(dataset, file);
+  };
+
+  // Send the same file again (another sheet, header row or report); the old draft is discarded.
+  const resend = async (key, choice) => {
+    if (!sent || !batch) return;
+    const old = batch.id;
+    if (await send(key, sent.file, choice)) {
+      if (key !== dataset) choose(key);
+      discardImport(old).then(loadHistory).catch(() => {});
+    }
+  };
+
+  const confirmLayout = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      setBatch(await createImport(dataset, file));
-      setFile(null);
-      loadHistory();
+      setBatch(await setImportMapping(batch.id, batch.mapping || {}, { confirm_layout: true }));
     } catch (err) {
       setMessage({ kind: "error", text: errorText(err) });
     } finally {
@@ -273,9 +398,22 @@ function DataImports() {
     }
   };
 
+  const otherFile = async () => {
+    setMessage(null);
+    try {
+      await discardImport(batch.id);
+    } catch {
+      // already closed: nothing to discard
+    }
+    setBatch(null);
+    setSent(null);
+    loadHistory();
+  };
+
   const open = async (id) => {
     setMessage(null);
     try {
+      setSent(null);
       setBatch(await getImport(id));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
@@ -304,7 +442,11 @@ function DataImports() {
   return (
     <DataPage title={t("imports.title")} subtitle={t("imports.subtitle")} layer={t("layers.bronze")} layerTone="platform">
       <Steps current={step} />
-      <Message message={message} />
+      {retry && file ? (
+        <MessageBar tone="error" action={<button type="button" className="dp-btn" disabled={busy} onClick={() => send(dataset, file)}>{t("imports.retry")}</button>}>
+          {message?.text}
+        </MessageBar>
+      ) : <Message message={message} />}
 
       {!batch || !OPEN.includes(batch.status) ? (
         <Card>
@@ -339,8 +481,12 @@ function DataImports() {
         </Card>
       ) : null}
 
-      {batch && batch.status === "draft" ? (
-        <Mapping key={batch.id} batch={batch} onChecked={setBatch} setMessage={setMessage} />
+      {asking ? (
+        <Layout key={batch.id} batch={batch} canResend={Boolean(sent)} busy={busy} onConfirm={confirmLayout}
+          onResend={(choice) => resend(batch.dataset, choice)} onOther={otherFile} />
+      ) : null}
+      {batch && batch.status === "draft" && !asking ? (
+        <Mapping key={batch.id} batch={batch} onChecked={setBatch} setMessage={setMessage} onSwitch={sent ? (key) => resend(key) : null} />
       ) : null}
       {batch && batch.status === "checked" ? (
         <CheckResult

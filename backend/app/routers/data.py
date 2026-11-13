@@ -251,13 +251,17 @@ def imports(
 async def create_import(
     dataset: str = Form(...),
     file: UploadFile = File(...),
+    sheet: Optional[str] = Form(default=None),
+    header_row: Optional[int] = Form(default=None),
     tenant: dict = Depends(data_tenant),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_report_uploader),
 ):
+    """Upload a file. `sheet` and `header_row` (1-based) are the person's choice when the file asked for one."""
     ds = _dataset_for_site(dataset, tenant, db)
     raw = await file.read(MAX_BYTES + 1)
-    batch = batch_service.create_batch(db, tenant, ds.key, file.filename or "file", raw, current_user)
+    batch = batch_service.create_batch(db, tenant, ds.key, file.filename or "file", raw, current_user,
+                                       sheet=sheet or None, header_row=header_row)
     return batch_service.serialize_batch(db, batch, detail=True)
 
 

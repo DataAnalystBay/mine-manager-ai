@@ -7,7 +7,7 @@ import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
 import { checkImport, createImport, getTodo, listDatasets, publishImport } from "../../api/dataApi";
 import { Check, Chip, MessageBar, RuleText } from "./DataUi";
 import { useDispatchTheme } from "../dispatch/theme/dispatchTheme";
-import { useDataAccess } from "./dataHelpers";
+import { fileProblem, useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 import "./data.css";
 
@@ -45,15 +45,23 @@ function DataPhone() {
   const issues = batch?.issues || [];
   const errors = issues.filter((i) => i.severity === "error");
   const warnings = issues.filter((i) => i.severity === "warning");
-  const unmatched = batch && Object.values(batch.mapping || {}).some((v) => v === null || v === undefined);
+  // Columns that need matching, or a sheet / header row to choose: finished on a computer.
+  const needsDesktop = (b) => Boolean(b && (b.options?.ask_sheet || b.options?.ask_header
+    || Object.values(b.mapping || {}).some((v) => v === null || v === undefined)));
+  const unmatched = needsDesktop(batch);
 
   const check = async () => {
     if (!file || !dataset) return;
+    const problem = fileProblem(file);
+    if (problem) {
+      setError(t(`errors.${problem}`));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const created = await createImport(dataset, file);
-      if (Object.values(created.mapping || {}).some((v) => v === null || v === undefined)) {
+      if (needsDesktop(created)) {
         setBatch(created);
       } else {
         setBatch(await checkImport(created.id));

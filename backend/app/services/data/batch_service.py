@@ -8,7 +8,9 @@ with undo.
   had before in data_record_versions, so every change can be seen and
   undone. Undo refuses a day that someone changed again afterwards.
 * Column matches people confirm are remembered for the next file with the
-  same header row.
+  same header row; so are the sheet and header row they chose.
+* A file whose columns fit another report clearly better says so
+  (options.looks_like) before anything is checked.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import logging
 from datetime import date, datetime
 from typing import Optional
 
+from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -69,17 +72,92 @@ def _remembered(db: Session, tenant: dict, dataset: str, columns: list[str]) -> 
     return next((b for b in candidates if list(b.columns or []) == list(columns) and b.mapping), None)
 
 
+LAYOUT_KEYS = ("sheets", "sheet", "header_row", "ask_sheet", "ask_header", "top", "layout_confirmed", "layout_from", "looks_like")
+
+
+def _remembered_layout(db: Session, tenant: dict, ds: Dataset, filename: str, raw: bytes,
+                       table: files.Table) -> tuple[Optional[DataBatch], Optional[files.Table]]:
+    """The sheet and header row someone confirmed for an earlier file with the same sheets and header row."""
+
+    names = [s["name"] for s in table.sheets]
+    candidates = (
+        db.query(DataBatch)
+        .filter_by(**_scope(tenant), dataset=ds.key, status="published")
+        .order_by(DataBatch.published_at.desc(), DataBatch.id.desc())
+        .limit(20)
+        .all()
+    )
+    for previous in candidates:
+        opts = previous.options or {}
+        if not opts.get("layout_confirmed") or [s.get("name") for s in opts.get("sheets") or []] != names:
+            continue
+        try:
+            again = files.read_sheet(filename, raw, sheet=opts.get("sheet"), header_row=opts.get("header_row"), fields=ds_mod.fields(ds))
+        except HTTPException:
+            continue
+        if again.columns == list(previous.columns or []):
+            return previous, again
+    return None, None
+
+
+def _matched(ds: Dataset, columns: list[str]) -> list[int]:
+    mapping = files.suggest_mapping(ds_mod.fields(ds), columns)
+    return [index for key, index in mapping.items() if index is not None and key != DATE_FIELD]
+
+
+def looks_like(ds: Dataset, columns: list[str]) -> Optional[dict]:
+    """Another report of the same module whose columns fit clearly better, if any."""
+
+    own = len(_matched(ds, columns))
+    if own * 2 >= len(ds.columns):
+        return None
+    best = None
+    for other in ds_mod.DATASETS.values():
+        if other.key == ds.key or other.module != ds.module:
+            continue
+        hits = _matched(other, columns)
+        if len(hits) >= 2 and len(hits) > own and (best is None or len(hits) > len(best[1])):
+            best = (other, hits)
+    if best is None:
+        return None
+    return {"dataset": best[0].key, "columns": [columns[i] for i in sorted(best[1])]}
+
+
 def create_batch(db: Session, tenant: dict, dataset: str, filename: str, raw: bytes, user,
-                 channel: str = "wizard") -> DataBatch:
+                 channel: str = "wizard", *, sheet: Optional[str] = None, header_row: Optional[int] = None) -> DataBatch:
     ds = _dataset(dataset)
-    columns, rows = files.read_table(filename, raw)
+    table = files.read_sheet(filename, raw, sheet=sheet, header_row=header_row, fields=ds_mod.fields(ds))
+    chosen = sheet is not None or header_row is not None
+    layout_from = None
+    if not chosen and (table.ask_sheet or table.ask_header):
+        previous_layout, again = _remembered_layout(db, tenant, ds, filename, raw, table)
+        if previous_layout is not None:
+            table, layout_from = again, previous_layout.id
+            table.ask_sheet = table.ask_header = False
+    columns, rows = table.columns, table.rows
     previous = _remembered(db, tenant, ds.key, columns)
     if previous is not None:
-        mapping, options = dict(previous.mapping), dict(previous.options or {})
+        mapping = dict(previous.mapping)
+        options = {k: v for k, v in (previous.options or {}).items() if k not in LAYOUT_KEYS}
         options["remembered_from"] = previous.id
     else:
         mapping = files.suggest_mapping(ds_mod.fields(ds), columns)
         options = {"date_format": "DD.MM.YYYY"}
+    options.update(
+        sheets=table.sheets,
+        sheet=table.sheet,
+        header_row=table.header_row,
+        ask_sheet=table.ask_sheet,
+        ask_header=table.ask_header,
+        top=table.top if (table.ask_sheet or table.ask_header) else [],
+        layout_confirmed=bool((chosen or layout_from) and not table.ask_sheet and not table.ask_header),
+    )
+    if layout_from:
+        options["layout_from"] = layout_from
+    if previous is None:
+        other = looks_like(ds, columns)
+        if other:
+            options["looks_like"] = other
     batch = DataBatch(
         **_scope(tenant),
         dataset=ds.key,
@@ -123,6 +201,9 @@ def set_mapping(db: Session, tenant: dict, batch: DataBatch, mapping: dict, opti
     merged = dict(batch.options or {})
     if options and options.get("date_format") in checks.DATE_FORMATS:
         merged["date_format"] = options["date_format"]
+    if options and options.get("confirm_layout"):
+        # The suggested sheet and header row are right: remember them for the next file.
+        merged.update(ask_sheet=False, ask_header=False, top=[], layout_confirmed=True)
     batch.options = merged
     batch.status = "draft"
     db.query(DataIssue).filter_by(batch_id=batch.id).delete()

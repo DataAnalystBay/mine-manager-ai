@@ -3,6 +3,8 @@ Reading customer files, shared by every importer (Data Management,
 Fuel, Dispatch).
 
 * read_table: an .xlsx or .csv file -> header row + text rows.
+* read_sheet: the same for Data Management, which also chooses the sheet
+  and the header row (and says when a person should confirm them).
 * suggest_mapping: our fields -> the customer's columns, by header name.
 * parse_number / parse_time / parse_datetime: the formats mines use
   ("1 234,5", Excel serial dates, DD.MM.YYYY ...).
@@ -82,6 +84,155 @@ def read_table(filename: str, raw: bytes) -> tuple[list[str], list[list[str]]]:
     if len(rows) > MAX_ROWS:
         raise file_error("file_too_many_rows", f"The file has more than {MAX_ROWS:,} rows")
     return columns, rows
+
+
+HEADER_SCAN_ROWS = 10      # the header row is looked for in the first rows
+TOP_COLUMNS = 12           # cells shown per row when choosing the header row
+_DATE_LIKE = re.compile(r"^(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})")
+
+
+@dataclass
+class Table:
+    """A file as read for Data Management: the chosen sheet and header row."""
+
+    columns: list[str]
+    rows: list[list[str]]
+    sheets: list[dict] = field(default_factory=list)     # Excel: [{name, rows, dated}]; CSV: []
+    sheet: Optional[str] = None
+    header_row: int = 1                                  # 1-based row in the sheet
+    ask_sheet: bool = False                              # several sheets and nobody chose one
+    ask_header: bool = False                             # header not on the first row and nobody chose it
+    top: list[list[str]] = field(default_factory=list)   # the first rows as read, to choose the header row
+
+
+def _cell(value) -> str:
+    if value is None or (isinstance(value, float) and value != value):
+        return ""
+    return str(value).strip()
+
+
+def _grids(filename: str, raw: bytes) -> dict[str, list[list[str]]]:
+    """Every sheet of the file as rows of text cells, blank rows kept (so row numbers match)."""
+
+    if len(raw) > MAX_BYTES:
+        raise file_error("file_too_large", "The file is larger than 5 MB", 413)
+    name = (filename or "").lower()
+    try:
+        if name.endswith(".xlsx"):
+            frames = pd.read_excel(io.BytesIO(raw), sheet_name=None, header=None, dtype=str,
+                                   keep_default_na=False, engine="openpyxl")
+            return {str(sheet): [[_cell(v) for v in record] for record in frame.itertuples(index=False, name=None)]
+                    for sheet, frame in frames.items()}
+        if name.endswith(".csv") or name.endswith(".txt"):
+            try:
+                text = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = raw.decode("cp1251")
+            try:
+                delimiter = csv.Sniffer().sniff(text[:4096], delimiters=",;\t").delimiter
+            except csv.Error:
+                delimiter = ","
+            return {"": [[_cell(v) for v in row] for row in csv.reader(io.StringIO(text), delimiter=delimiter)]}
+        raise file_error("file_type", "Upload an .xlsx or .csv file (save .xls files as .xlsx first)")
+    except HTTPException:
+        raise
+    except Exception as exc:  # unreadable or damaged file
+        raise file_error("file_unreadable", "The file could not be read") from exc
+
+
+def _filled(row: list[str]) -> bool:
+    return any(cell for cell in row)
+
+
+def _header_score(fields: FieldSpec, row: list[str]) -> int:
+    return sum(1 for index in suggest_mapping(fields, row).values() if index is not None)
+
+
+def _best_header(fields: FieldSpec, grid: list[list[str]]) -> tuple[int, int]:
+    """(row index, fields named) of the row in the first rows that names the most fields."""
+
+    best = (-1, -1)
+    for index, row in enumerate(grid[:HEADER_SCAN_ROWS]):
+        if _filled(row):
+            score = _header_score(fields, row)
+            if score > best[1]:
+                best = (index, score)
+    return best
+
+
+def _dated(grid: list[list[str]]) -> bool:
+    """Some column holds dates (at least 3 of the first 40 rows)."""
+
+    sample = grid[:40]
+    width = max((len(r) for r in sample), default=0)
+    return any(sum(1 for r in sample if c < len(r) and _DATE_LIKE.match(r[c])) >= 3 for c in range(width))
+
+
+def read_sheet(filename: str, raw: bytes, *, sheet: Optional[str] = None, header_row: Optional[int] = None,
+               fields: Optional[FieldSpec] = None) -> Table:
+    """
+    Read an .xlsx or .csv file for Data Management. With several sheets and
+    none chosen, the sheet that names the most of `fields` (then one with
+    dates, then the longest) is suggested; with no header on the first row,
+    the row in the first 10 that names the most fields is suggested.
+    """
+
+    grids = _grids(filename, raw)
+    names = list(grids)
+    excel = names != [""]
+    if sheet is not None:
+        if sheet not in grids:
+            raise file_error("sheet_missing", "This sheet is not in the file")
+        chosen = sheet
+    elif len(names) > 1:
+        def rank(n: str):
+            grid = grids[n]
+            if not any(_filled(r) for r in grid):
+                return (-1, 0, 0)
+            score = _best_header(fields, grid)[1] if fields else 0
+            return (score, 1 if _dated(grid) else 0, sum(1 for r in grid if _filled(r)))
+
+        chosen = max(names, key=rank)
+    else:
+        chosen = names[0]
+
+    grid = grids[chosen]
+    filled = [i for i, r in enumerate(grid) if _filled(r)]
+    if not filled:
+        raise file_error("file_empty", "The file has no rows")
+    ask_header = False
+    if header_row is not None:
+        if not 1 <= header_row <= min(HEADER_SCAN_ROWS, len(grid)) or not _filled(grid[header_row - 1]):
+            raise file_error("header_row_invalid", "Choose one of the first 10 rows")
+        index = header_row - 1
+    else:
+        index = filled[0]
+        if fields:
+            best, score = _best_header(fields, grid)
+            if best != index and score >= 2 and score > _header_score(fields, grid[index]):
+                index, ask_header = best, True
+
+    header = grid[index]
+    body = [r for r in grid[index + 1:] if _filled(r)]
+    width = max([len(header)] + [len(r) for r in body])
+    while width and not (width - 1 < len(header) and header[width - 1]) and not any(width - 1 < len(r) and r[width - 1] for r in body):
+        width -= 1
+    columns = [(header[i] if i < len(header) else "") or f"Unnamed: {i}" for i in range(width)]
+    rows = [[r[i] if i < len(r) else "" for i in range(width)] for r in body]
+    if not rows:
+        raise file_error("file_empty", "The file has no rows")
+    if len(rows) > MAX_ROWS:
+        raise file_error("file_too_many_rows", f"The file has more than {MAX_ROWS:,} rows")
+    return Table(
+        columns=columns,
+        rows=rows,
+        sheets=[{"name": n, "rows": sum(1 for r in grids[n] if _filled(r)), "dated": _dated(grids[n])} for n in names] if excel else [],
+        sheet=chosen if excel else None,
+        header_row=index + 1,
+        ask_sheet=excel and len(names) > 1 and sheet is None,
+        ask_header=ask_header,
+        top=[[cell[:40] for cell in r[:TOP_COLUMNS]] for r in grid[:HEADER_SCAN_ROWS]],
+    )
 
 
 def suggest_mapping(fields: FieldSpec, columns: list[str]) -> dict[str, Optional[int]]:

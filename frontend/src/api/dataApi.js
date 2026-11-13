@@ -71,11 +71,19 @@ export const listImports = (dataset) => data(client.get("/data/imports", { param
 
 export const getImport = (id) => data(client.get(`/data/imports/${id}`));
 
-export const createImport = (dataset, file) => {
+/* `choice` is the sheet and/or header row (1-based) a person chose for this file. */
+export const createImport = (dataset, file, choice = {}) => {
   const form = new FormData();
   form.append("dataset", dataset);
   form.append("file", file);
-  return data(client.post("/data/imports", form, { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 }));
+  if (choice.sheet) form.append("sheet", choice.sheet);
+  if (choice.header_row) form.append("header_row", String(choice.header_row));
+  return data(client.post("/data/imports", form, { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 })).catch((error) => {
+    // Upload-specific text (board 04b): the connection dropped, or this role cannot upload.
+    if (error?.dataCode === "network") error.dataCode = "upload_network";
+    else if (error?.response?.status === 403 && !error.dataCode) error.dataCode = "upload_forbidden";
+    throw error;
+  });
 };
 
 export const setImportMapping = (id, mapping, options) => data(client.put(`/data/imports/${id}/mapping`, { mapping, options }));
