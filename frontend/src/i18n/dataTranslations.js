@@ -6,6 +6,15 @@
 export const dataTranslations = {
   EN: {
     module: { data: "Data Management" },
+    layers: {
+      all: "Layers 1–3 · watching every layer",
+      sources: "Layer 1 · Sources",
+      bronze: "Layer 1 → 2 · Bronze — as received",
+      silver: "Layer 2 · Silver — checks",
+      silverHistory: "Layer 2 · Silver — change history",
+      goldMaster: "Layer 2 · Gold — shared lists",
+      goldKpi: "Layer 2 · Gold — KPI definitions",
+    },
     nav: {
       monitor: "MONITOR",
       work: "WORK WITH DATA",
@@ -20,6 +29,7 @@ export const dataTranslations = {
     },
     common: {
       loading: "Loading…",
+      breadcrumb: "Breadcrumb",
       noAccess: "Data Management is for Superintendents, Mine Managers and Administrators.",
       month: "Month",
       dataset: "Dataset",
@@ -297,6 +307,15 @@ export const dataTranslations = {
 
   MN: {
     module: { data: "Өгөгдлийн удирдлага" },
+    layers: {
+      all: "Давхарга 1–3 · бүх давхаргын хяналт",
+      sources: "Давхарга 1 · Эх үүсвэр",
+      bronze: "Давхарга 1 → 2 · Bronze — ирсэн хэвээр",
+      silver: "Давхарга 2 · Silver — шалгалт",
+      silverHistory: "Давхарга 2 · Silver — өөрчлөлтийн түүх",
+      goldMaster: "Давхарга 2 · Gold — нийтлэг жагсаалт",
+      goldKpi: "Давхарга 2 · Gold — KPI тодорхойлолт",
+    },
     nav: {
       monitor: "ХЯНАЛТ",
       work: "ӨГӨГДӨЛТЭЙ АЖИЛЛАХ",
@@ -310,8 +329,9 @@ export const dataTranslations = {
       kpis: "KPI тайлбар толь",
     },
     common: {
-      loading: "Ачааллаж байна…",
-      noAccess: "Өгөгдлийн удирдлагыг ахлах, уурхайн менежер болон админ ашиглана.",
+      loading: "Уншиж байна…",
+      breadcrumb: "Байршил",
+      noAccess: "Өгөгдлийн удирдлагыг Ахлах мэргэжилтэн, Уурхайн менежер, Администратор ашиглана.",
       month: "Сар",
       dataset: "Өгөгдөл",
       allDatasets: "Бүх өгөгдөл",
@@ -376,7 +396,7 @@ export const dataTranslations = {
       noteLabel: "Тэмдэглэл",
       saved: "Хадгалагдлаа.",
       rejected7d: "7 хоногт {n} татгалзсан",
-      managerOnly: "Хариуцагчийг уурхайн менежер болон админ тохируулна.",
+      managerOnly: "Хариуцагчийг Уурхайн менежер, Администратор тохируулна.",
     },
     overview: {
       title: "Өгөгдлийн байдал",
@@ -450,7 +470,7 @@ export const dataTranslations = {
       undo: "Буцаах",
       undoConfirm: "Энэ импортыг буцаах уу? Нэмсэн өдрүүд устаж, өөрчилсөн өдрүүд өмнөх утгаа авна.",
       undone: "Буцаалаа: {restored} өдөр сэргээж, {removed} устгасан.",
-      undoManager: "Буцаахыг уурхайн менежер болон админ хийнэ.",
+      undoManager: "Буцаахыг Уурхайн менежер, Администратор хийнэ.",
       none: "Импорт хараахан алга.",
       channel: { wizard: "Импорт", upload: "Оруулах хуудас" },
     },

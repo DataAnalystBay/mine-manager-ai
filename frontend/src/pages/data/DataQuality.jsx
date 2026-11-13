@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 
 import { getOverview, listDatasets, listIssues, updateIssue } from "../../api/dataApi";
-import { DataPage, IssueStatus, Message, RuleText, Severity } from "./DataUi";
+import { Card, DataPage, DetailPanel, ErrorBar, Field, IssueStatus, Loading, Message, MessageBar, PivotTabs, RuleText, Severity } from "./DataUi";
 import { monthLabel, useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
@@ -11,68 +10,74 @@ import useDataText from "./useDataText";
 
 const STATUSES = ["open", "accepted", "fixed", "ignored", "all"];
 
-function IssueDialog({ issue, onClose, onSaved }) {
-  const { t, errorText } = useDataText();
+function IssuePanel({ issue, onClose, onSaved }) {
+  const { t, errorText, datasetName, day, fieldName } = useDataText();
   const [form, setForm] = useState(() => ({ status: issue.status, owner_name: issue.owner_name || "", note: issue.note || "" }));
-  const [message, setMessage] = useState(null);
+  const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const isError = issue.severity === "error";
   const choices = isError ? ["open", "fixed"] : ["open", "accepted", "fixed", "ignored"];
 
-  const save = async (event) => {
-    event.preventDefault();
+  const save = async () => {
     setBusy(true);
-    setMessage(null);
+    setError(null);
     try {
       const body = { owner_name: form.owner_name, note: form.note };
       if (form.status !== issue.status) body.status = form.status;
       onSaved(await updateIssue(issue.id, body));
     } catch (err) {
-      setMessage({ kind: "error", text: errorText(err) });
+      setError(errorText(err));
       setBusy(false);
     }
   };
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <form onSubmit={save}>
-        <DialogTitle sx={{ fontWeight: 900 }}>{t("quality.editTitle")}</DialogTitle>
-        <DialogContent>
-          <div className="data-dialog">
-            <RuleText issue={issue} />
-            <Message message={message} />
-            {isError ? <p className="fuel-note" style={{ margin: 0 }}>{t("quality.errorHint")}</p> : null}
-            <label className="fuel-field">{t("quality.markAs")}
-              <select className="fuel-input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                {choices.map((status) => <option key={status} value={status}>{t(`quality.statuses.${status}`)}</option>)}
-              </select>
-            </label>
-            <label className="fuel-field">{t("quality.owner")}
-              <input className="fuel-input" value={form.owner_name} maxLength={255} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} />
-            </label>
-            <label className="fuel-field">{t("quality.note")}
-              <input className="fuel-input" value={form.note} maxLength={500} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-            </label>
-          </div>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <button type="button" className="fuel-btn" onClick={onClose}>{t("common.cancel")}</button>
-          <button type="submit" className="fuel-btn is-primary" disabled={busy}>{t("common.save")}</button>
-        </DialogActions>
-      </form>
-    </Dialog>
+    <DetailPanel
+      title={t(`rules.${issue.rule}`)}
+      onSave={save}
+      onCancel={onClose}
+      saving={busy}
+      error={error}
+      saveLabel={t("common.save")}
+      cancelLabel={t("common.close")}
+      closeLabel={t("common.close")}
+    >
+      <div className="dp-statusline"><Severity severity={issue.severity} /><IssueStatus status={issue.status} /></div>
+      <p className="dp-muted" style={{ margin: 0 }}>
+        {datasetName(issue.dataset)} · {issue.batch_filename || "—"}
+        {issue.row_number ? ` · ${issue.row_number}` : ""}
+        {issue.record_date ? ` · ${day(issue.record_date)}` : ""}
+        {issue.field ? ` · ${fieldName(issue.field)}` : ""}
+      </p>
+      <RuleText issue={issue} />
+      {isError ? <MessageBar tone="info">{t("quality.errorHint")}</MessageBar> : null}
+      <Field label={t("quality.markAs")}>
+        {({ id }) => (
+          <select id={id} className="dp-select" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+            {choices.map((status) => <option key={status} value={status}>{t(`quality.statuses.${status}`)}</option>)}
+          </select>
+        )}
+      </Field>
+      <Field label={t("quality.owner")}>
+        {({ id }) => <input id={id} className="dp-input" value={form.owner_name} maxLength={255} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} />}
+      </Field>
+      <Field label={t("quality.note")}>
+        {({ id }) => <textarea id={id} className="dp-textarea" value={form.note} maxLength={500} onChange={(e) => setForm({ ...form, note: e.target.value })} />}
+      </Field>
+      {isError ? <Link className="dp-btn dp-btn--primary" to={`/app/data/imports?dataset=${issue.dataset}`}>{t("overview.import")}</Link> : null}
+    </DetailPanel>
   );
 }
 
 function DataQuality() {
-  const { t, day, localInput, isMongolian, datasetName, fieldName, errorText } = useDataText();
+  const { t, day, localInput, isMongolian, datasetName, fieldName } = useDataText();
   const { canUse } = useDataAccess();
   const [status, setStatus] = useState("open");
   const [dataset, setDataset] = useState("");
   const [datasets, setDatasets] = useState([]);
   const [state, setState] = useState({ key: null, rows: null, error: null });
   const [missing, setMissing] = useState(null);
-  const [editing, setEditing] = useState(null);
+  const [selected, setSelected] = useState(null);
   const [message, setMessage] = useState(null);
   const month = localInput().slice(0, 7);
   const key = `${status}|${dataset}`;
@@ -95,97 +100,105 @@ function DataQuality() {
   }, [canUse, month]);
 
   const rows = state.key === key ? state.rows : null;
+  const current = rows && selected ? rows.find((r) => r.id === selected) : null;
 
   return (
-    <DataPage title={t("quality.title")} subtitle={t("quality.subtitle")}>
+    <DataPage title={t("quality.title")} subtitle={t("quality.subtitle")} layer={t("layers.silver")} layerTone="platform">
       <Message message={message} />
-      <div className="fuel-card" style={{ gap: 12 }}>
-        <div className="fuel-filters">
-          <label className="fuel-field">{t("quality.status")}
-            <select className="fuel-input" value={status} onChange={(e) => setStatus(e.target.value)}>
-              {STATUSES.map((s) => <option key={s} value={s}>{t(`quality.statuses.${s}`)}</option>)}
-            </select>
-          </label>
-          <label className="fuel-field">{t("common.dataset")}
-            <select className="fuel-input" value={dataset} onChange={(e) => setDataset(e.target.value)}>
-              <option value="">{t("common.allDatasets")}</option>
-              {datasets.map((d) => <option key={d.key} value={d.key}>{datasetName(d.key)}</option>)}
-            </select>
-          </label>
+      <PivotTabs
+        label={t("quality.status")}
+        tabs={STATUSES.map((s) => ({ key: s, label: t(`quality.statuses.${s}`) }))}
+        value={status}
+        onChange={(value) => { setStatus(value); setSelected(null); }}
+      />
+      <div className="dp-filters">
+        <label className="dp-inline-field">{t("common.dataset")}
+          <select className="dp-select dp-select--inline" value={dataset} onChange={(e) => setDataset(e.target.value)}>
+            <option value="">{t("common.allDatasets")}</option>
+            {datasets.map((d) => <option key={d.key} value={d.key}>{datasetName(d.key)}</option>)}
+          </select>
+        </label>
+      </div>
+      {state.key === key ? <ErrorBar error={state.error} /> : null}
+      <div className="dp-split">
+        <div className="dp-split__main">
+          <Card flush>
+            {rows === null && !state.error ? <div className="dp-card__body"><Loading /></div> : null}
+            {rows && !rows.length ? <div className="dp-empty">{t("quality.none")}</div> : null}
+            {rows && rows.length ? (
+              <div className="dp-table-wrap">
+                <table className="dp-table">
+                  <thead>
+                    <tr>
+                      <th>{t("quality.cols.problem")}</th>
+                      <th>{t("quality.cols.report")}</th>
+                      <th>{t("quality.cols.day")}</th>
+                      <th>{t("quality.cols.status")}</th>
+                      <th>{t("quality.cols.owner")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((issue) => (
+                      <tr key={issue.id} className="is-selectable" aria-selected={issue.id === selected} onClick={() => setSelected(issue.id)}>
+                        <td>
+                          <div className="dp-statusline">
+                            <Severity severity={issue.severity} />
+                            <button type="button" className="dp-row-button" onClick={() => setSelected(issue.id)}>{t(`rules.${issue.rule}`)}</button>
+                          </div>
+                          {issue.field ? <div className="dp-muted">{fieldName(issue.field)}</div> : null}
+                        </td>
+                        <td>
+                          {datasetName(issue.dataset)}
+                          <div className="dp-muted">{issue.batch_filename || "—"}</div>
+                        </td>
+                        <td>
+                          {issue.record_date ? day(issue.record_date) : "—"}
+                          {issue.row_number ? <div className="dp-muted">{t("ruleDetail.rows", { rows: issue.row_number })}</div> : null}
+                        </td>
+                        <td><IssueStatus status={issue.status} /></td>
+                        <td>
+                          {issue.owner_name || "—"}
+                          {issue.note ? <div className="dp-muted">{issue.note}</div> : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </Card>
         </div>
-        {state.error && state.key === key ? <div role="alert" className="fuel-alert is-red"><span>{errorText(state.error)}</span></div> : null}
-        {rows === null && !state.error ? <p role="status" className="fuel-note">{t("common.loading")}</p> : null}
-        {rows && !rows.length ? <div className="fuel-empty">{t("quality.none")}</div> : null}
-        {rows && rows.length ? (
-          <div className="fuel-table-wrap">
-            <table className="fuel-table">
-              <thead>
-                <tr>
-                  <th>{t("quality.cols.report")}</th>
-                  <th>{t("quality.cols.file")}</th>
-                  <th className="is-num">{t("quality.cols.row")}</th>
-                  <th>{t("quality.cols.day")}</th>
-                  <th>{t("quality.cols.field")}</th>
-                  <th>{t("quality.cols.problem")}</th>
-                  <th>{t("quality.cols.status")}</th>
-                  <th>{t("quality.cols.owner")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((issue) => (
-                  <tr key={issue.id}>
-                    <td>{datasetName(issue.dataset)}</td>
-                    <td>{issue.batch_filename || "—"}</td>
-                    <td className="is-num">{issue.row_number || "—"}</td>
-                    <td>{issue.record_date ? day(issue.record_date) : "—"}</td>
-                    <td>{issue.field ? fieldName(issue.field) : "—"}</td>
-                    <td><div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}><Severity severity={issue.severity} /><RuleText issue={issue} /></div></td>
-                    <td><IssueStatus status={issue.status} /></td>
-                    <td>
-                      {issue.owner_name || "—"}
-                      {issue.note ? <div className="fuel-row-sub">{issue.note}</div> : null}
-                    </td>
-                    <td><button type="button" className="fuel-btn is-small" onClick={() => setEditing(issue)}>{t("quality.edit")}</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {current ? (
+          <div className="dp-split__side">
+            <IssuePanel
+              key={current.id}
+              issue={current}
+              onClose={() => setSelected(null)}
+              onSaved={() => {
+                setMessage({ kind: "ok", text: t("quality.saved") });
+                load();
+              }}
+            />
           </div>
         ) : null}
       </div>
 
       {missing && missing.some((q) => q.missing.length) ? (
-        <div className="fuel-card">
-          <h2 className="fuel-section-title">{t("quality.missingTitle", { month: monthLabel(month, isMongolian) })}</h2>
-          <div style={{ display: "grid", gap: 10 }}>
+        <Card title={t("quality.missingTitle", { month: monthLabel(month, isMongolian) })} note={t("overview.missingRule")}>
+          <div className="data-stack">
             {missing.filter((q) => q.missing.length).map((q) => (
-              <div key={q.dataset} style={{ display: "grid", gap: 4 }}>
-                <strong style={{ fontSize: 13 }}>{datasetName(q.dataset)}</strong>
+              <div key={q.dataset} className="data-rule">
+                <strong>{datasetName(q.dataset)}</strong>
                 <div className="data-days">
                   {q.missing.map((d) => (
                     <span key={d} className="data-day">{q.every === "monthly" ? monthLabel(d.slice(0, 7), isMongolian) : day(d)}</span>
                   ))}
                 </div>
-                <Link to={`/app/data/imports?dataset=${q.dataset}`} style={{ fontWeight: 800, fontSize: 13 }}>{t("overview.import")} →</Link>
+                <Link to={`/app/data/imports?dataset=${q.dataset}`}>{t("overview.import")}</Link>
               </div>
             ))}
           </div>
-          <p className="fuel-note" style={{ marginBottom: 0 }}>{t("overview.missingRule")}</p>
-        </div>
-      ) : null}
-
-      {editing ? (
-        <IssueDialog
-          key={editing.id}
-          issue={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            setMessage({ kind: "ok", text: t("quality.saved") });
-            load();
-          }}
-        />
+        </Card>
       ) : null}
     </DataPage>
   );

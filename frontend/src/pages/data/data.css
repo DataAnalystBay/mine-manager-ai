@@ -1,39 +1,137 @@
-/* Data Management additions to the shared Fuel/Core page styles (fuel.css). */
+/*
+ * Data Management additions to Mine Dispatch's Fluent 2 kit
+ * (pages/dispatch/theme/dispatch.css). Only what that kit lacks; every
+ * colour comes from its tokens, so Light and Dark both work.
+ */
 
-.data-kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+.data-root {
+  --layer-sources-bg: var(--stonebg);
+  --layer-sources-fg: var(--stonefg);
+  --layer-platform-bg: #fef3c7;
+  --layer-platform-fg: #92400e;
+  --layer-ai-bg: var(--bluebg);
+  --layer-ai-fg: var(--bluefg);
+  --layer-use-bg: var(--greenbg);
+  --layer-use-fg: var(--greenfg);
+  --cell-ok: #2563eb;
+  --cell-late: #f59e0b;
+  --cell-data: #93c5fd;
+  --cell-miss-bg: var(--redbg);
+  --cell-miss-line: #dc2626;
+}
+
+.data-root[data-theme="dark"] {
+  --layer-platform-bg: #45360f;
+  --layer-platform-fg: #fcd98a;
+  --cell-ok: #3b82f6;
+  --cell-data: #3b5f91;
+  --cell-miss-line: #f87171;
+}
+
+/* ---------- Page header ---------- */
+
+.data-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px 16px;
+}
+
+.data-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.data-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.data-layer {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--layer-sources-bg);
+  color: var(--layer-sources-fg);
+}
+
+.data-layer--platform { background: var(--layer-platform-bg); color: var(--layer-platform-fg); }
+.data-layer--ai { background: var(--layer-ai-bg); color: var(--layer-ai-fg); }
+.data-layer--use { background: var(--layer-use-bg); color: var(--layer-use-fg); }
+
+.data-stack {
+  display: flex;
+  flex-direction: column;
   gap: 14px;
 }
 
-.data-kpi {
+/* ---------- KPI cards ---------- */
+
+.data-kpis {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+
+.data-kpi {
+  gap: 6px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+
+.data-kpi__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   gap: 6px;
 }
 
-.data-kpi__line {
-  font-size: 12px;
-  color: #64748b;
-  line-height: 1.4;
+.data-kpi__top .dp-kpi__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+
+.data-kpi__value {
+  font-size: 28px;
+  line-height: 1.1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Bars, day chips, value changes ---------- */
+
+.data-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
 }
 
 .data-bar {
   height: 8px;
   min-width: 80px;
-  border-radius: 99px;
-  background: #e2e8f0;
+  border-radius: 4px;
+  background: var(--track);
   overflow: hidden;
 }
 
 .data-bar > span {
   display: block;
   height: 100%;
-  border-radius: 99px;
-  background: #16a34a;
+  border-radius: 4px;
+  background: var(--accent);
 }
 
-.data-bar.is-warn > span { background: #f97316; }
-.data-bar.is-bad > span { background: #dc2626; }
+.data-bar.is-warn > span { background: var(--stage-warn); }
+.data-bar.is-bad > span { background: var(--stage-bad); }
 
 .data-days {
   display: flex;
@@ -42,13 +140,12 @@
 }
 
 .data-day {
-  padding: 2px 8px;
+  padding: 1px 8px;
   border-radius: 999px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  color: #9a3412;
+  background: var(--redbg);
+  color: var(--redfg);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .data-change {
@@ -58,8 +155,32 @@
   line-height: 1.45;
 }
 
-.data-change del { color: #94a3b8; }
-.data-change ins { color: #166534; text-decoration: none; font-weight: 800; }
+.data-change del { color: var(--fg3); }
+.data-change ins { color: var(--greenfg); text-decoration: none; font-weight: 600; }
+
+.data-rule {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+/* ---------- Import wizard ---------- */
+
+.data-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.data-upload > .dp-field {
+  flex: 1 1 240px;
+}
+
+.data-upload__wide {
+  flex: 2 1 320px;
+  min-width: 0;
+}
 
 .data-mapping {
   display: grid;
@@ -69,20 +190,66 @@
 
 .data-sample {
   font-size: 12px;
-  color: #64748b;
+  color: var(--fg3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-height: 16px;
 }
 
 .data-summary {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 8px;
 }
 
-.data-dialog {
+.data-summary__box {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--subtle);
+  border: 1px solid var(--line);
+}
+
+.data-summary__box.is-bad { border-color: var(--dangerline); }
+.data-summary__box.is-warn { border-color: var(--warnline); }
+.data-summary__box.is-ok { border-color: var(--okline); }
+
+.data-summary__box span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg3);
+}
+
+.data-summary__box strong {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Key / value pairs on Master data ---------- */
+
+.data-kv {
   display: grid;
-  gap: 12px;
-  min-width: min(420px, 80vw);
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.data-kv dt { color: var(--fg3); }
+.data-kv dd { margin: 0; font-weight: 600; }
+
+/* ---------- KPI dictionary ---------- */
+
+.data-formula {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
 }

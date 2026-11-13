@@ -1,84 +1,143 @@
+import { useConfig } from "../../context/ConfigContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { resolveCompanyDisplayName, resolveMineDisplayName } from "../../utils/customerIdentity";
+import { Chip, MessageBar } from "../dispatch/components/ui";
+import { useDispatchTheme } from "../dispatch/theme/dispatchTheme";
 import { useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
-import "../fuel/fuel.css";
 import "./data.css";
 
-/* Shared pieces for the Data Management pages. */
+/*
+ * Shared pieces for the Data Management pages (Target Design v1).
+ * They sit on Mine Dispatch's Fluent 2 kit (dispatch.css tokens and the
+ * dp-* classes) and follow the same Light / Dark choice.
+ */
 
-export function DataPage({ title, subtitle, actions, children }) {
+export {
+  Check,
+  Chip,
+  CmdButton,
+  CommandBar,
+  DetailPanel,
+  Field,
+  MessageBar,
+  PivotTabs,
+} from "../dispatch/components/ui";
+
+export function DataPage({ title, subtitle, layer, layerTone, badge, actions, children }) {
+  const [theme] = useDispatchTheme();
+  const { company, mine } = useConfig();
+  const { language } = useLanguage();
   const { t } = useDataText();
   const { canUse } = useDataAccess();
+
   return (
-    <div className="fuel-page">
-      <header className="fuel-header">
-        <div className="fuel-header__titles">
-          <div className="fuel-header__row">
-            <h1 className="fuel-title">{title}</h1>
-            <span className="fuel-pill is-blue">{t("module.data")}</span>
+    <div className="dispatch-root data-root" data-theme={theme}>
+      <div className="dp-main">
+        <header className="data-header">
+          <div className="dp-header">
+            <nav aria-label={t("common.breadcrumb")} className="dp-breadcrumb">
+              {resolveCompanyDisplayName(company, language, "Mine Manager AI")}
+              {" › "}
+              {resolveMineDisplayName(mine, language, "")}
+              {" › "}
+              {t("module.data")}
+            </nav>
+            {layer ? <span className={`data-layer data-layer--${layerTone || "sources"}`}>{layer}</span> : null}
+            <div className="data-title-row">
+              <h1 className="dp-title">{title}</h1>
+              {badge || null}
+            </div>
+            {subtitle ? <p className="dp-subtitle">{subtitle}</p> : null}
           </div>
-          {subtitle ? <p className="fuel-subtitle">{subtitle}</p> : null}
-        </div>
-        {actions && canUse ? <div className="fuel-header__actions">{actions}</div> : null}
-      </header>
-      {canUse ? children : <div role="alert" className="fuel-alert is-blue"><span>{t("common.noAccess")}</span></div>}
+          {actions && canUse ? <div className="data-header__actions">{actions}</div> : null}
+        </header>
+        {canUse ? children : <MessageBar tone="info">{t("common.noAccess")}</MessageBar>}
+      </div>
     </div>
   );
 }
+
+/* A Fluent card: a heading row (title, optional actions) and a body. */
+export function Card({ title, actions, note, flush = false, children, className = "" }) {
+  return (
+    <section className={`dp-card ${className}`.trim()}>
+      {title || actions ? (
+        <div className="dp-card__head">
+          {title ? <h2 className="dp-h2">{title}</h2> : <span />}
+          {actions || null}
+        </div>
+      ) : null}
+      {flush ? children : <div className="dp-card__body">{children}</div>}
+      {note ? <div className="dp-card__note">{note}</div> : null}
+    </section>
+  );
+}
+
+export function Loading() {
+  const { t } = useDataText();
+  return <p role="status" className="dp-muted">{t("common.loading")}</p>;
+}
+
+export function ErrorBar({ error }) {
+  const { errorText } = useDataText();
+  return error ? <MessageBar tone="error">{errorText(error)}</MessageBar> : null;
+}
+
+const MESSAGE_TONE = { error: "error", warn: "warning", ok: "success", info: "info" };
 
 export function Message({ message }) {
   if (!message) return null;
-  const tone = message.kind === "error" ? "is-red" : message.kind === "warn" ? "is-orange" : "is-green";
-  return (
-    <div role={message.kind === "error" ? "alert" : "status"} className={`fuel-alert ${tone}`}>
-      <span>{message.text}</span>
-    </div>
-  );
+  return <MessageBar tone={MESSAGE_TONE[message.kind] || "info"}>{message.text}</MessageBar>;
 }
 
-export function Kpi({ label, value, line, tone }) {
+export function Kpi({ label, value, line, chip, chipTone }) {
   return (
-    <div className={`fuel-card data-kpi${tone === "warn" ? " is-warning" : ""}`}>
-      <div className="fuel-card-label">{label}</div>
-      <div className="fuel-big-number">{value}</div>
-      {line ? <div className="data-kpi__line">{line}</div> : null}
+    <div className="dp-kpi data-kpi">
+      <div className="data-kpi__top">
+        <span className="dp-kpi__label">{label}</span>
+        {chip ? <Chip tone={chipTone}>{chip}</Chip> : null}
+      </div>
+      <span className="data-kpi__value">{value}</span>
+      {line ? <span className="dp-muted">{line}</span> : null}
     </div>
   );
 }
 
 export function Bar({ pct }) {
-  if (pct === null || pct === undefined) return <span className="fuel-row-sub">—</span>;
+  if (pct === null || pct === undefined) return <span className="dp-muted">—</span>;
   const tone = pct >= 95 ? "" : pct >= 80 ? " is-warn" : " is-bad";
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div className="data-bar-row">
       <div className={`data-bar${tone}`} aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>
-      <strong style={{ fontSize: 13 }}>{pct}%</strong>
+      <strong>{pct}%</strong>
     </div>
   );
 }
 
-const SOURCE_TONE = { ok: "is-green", late: "is-orange", never: "is-gray", error: "is-red", off: "is-gray" };
-const BATCH_TONE = { draft: "is-gray", checked: "is-blue", published: "is-green", undone: "is-orange", discarded: "is-gray" };
-const ISSUE_TONE = { open: "is-orange", accepted: "is-blue", fixed: "is-green", ignored: "is-gray" };
+const SOURCE_TONE = { ok: "ok", late: "warn", never: undefined, error: "bad", off: undefined };
+const BATCH_TONE = { draft: undefined, checked: "info", published: "ok", undone: "warn", discarded: undefined };
+const ISSUE_TONE = { open: "warn", accepted: "info", fixed: "ok", ignored: undefined };
 
 export function SourceStatus({ source }) {
   const { t } = useDataText();
   const label = source.status === "late" ? t("sources.lateBy", { n: source.days_late }) : t(`sources.statuses.${source.status}`);
-  return <span className={`fuel-pill ${SOURCE_TONE[source.status] || "is-gray"}`}>{label}</span>;
+  return <Chip tone={SOURCE_TONE[source.status]}>{label}</Chip>;
 }
 
 export function BatchStatus({ status }) {
   const { t } = useDataText();
-  return <span className={`fuel-pill ${BATCH_TONE[status] || "is-gray"}`}>{t(`batchStatus.${status}`)}</span>;
+  return <Chip tone={BATCH_TONE[status]}>{t(`batchStatus.${status}`)}</Chip>;
 }
 
 export function IssueStatus({ status }) {
   const { t } = useDataText();
-  return <span className={`fuel-pill ${ISSUE_TONE[status] || "is-gray"}`}>{t(`quality.statuses.${status}`)}</span>;
+  return <Chip tone={ISSUE_TONE[status]}>{t(`quality.statuses.${status}`)}</Chip>;
 }
 
 export function Severity({ severity }) {
   const { t } = useDataText();
-  return <span className={`fuel-pill ${severity === "error" ? "is-red" : "is-orange"}`}>{t(`severity.${severity}`)}</span>;
+  return <Chip tone={severity === "error" ? "bad" : "warn"}>{t(`severity.${severity}`)}</Chip>;
 }
 
 /* Old -> new values of a changed day, only the fields that differ. */
@@ -122,10 +181,10 @@ export function RuleText({ issue }) {
     detail = day(p.value);
   }
   return (
-    <div style={{ display: "grid", gap: 2 }}>
-      <strong style={{ fontSize: 13 }}>{t(`rules.${issue.rule}`)}</strong>
+    <div className="data-rule">
+      <strong>{t(`rules.${issue.rule}`)}</strong>
       {issue.rule === "replaces_published" ? <ValueChange before={p.old} after={p.new} /> : null}
-      {detail ? <span className="fuel-row-sub" style={{ fontSize: 12 }}>{detail}</span> : null}
+      {detail ? <span className="dp-muted">{detail}</span> : null}
     </div>
   );
 }

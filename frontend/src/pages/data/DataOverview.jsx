@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { getOverview } from "../../api/dataApi";
-import { Bar, DataPage, Kpi, SourceStatus } from "./DataUi";
+import { Bar, Card, DataPage, ErrorBar, Kpi, Loading, SourceStatus } from "./DataUi";
 import { monthLabel, useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
@@ -11,7 +11,7 @@ import useDataText from "./useDataText";
 const SHOWN_DAYS = 6;
 
 function DataOverview() {
-  const { t, n, day, dateTime, localInput, isMongolian, datasetName, sourceName, errorText, dayFull } = useDataText();
+  const { t, n, day, dateTime, localInput, isMongolian, datasetName, sourceName, dayFull } = useDataText();
   const { canUse } = useDataAccess();
   const [month, setMonth] = useState(() => localInput().slice(0, 7));
   const [state, setState] = useState({ month: null, data: null, error: null });
@@ -44,37 +44,37 @@ function DataOverview() {
     <DataPage
       title={t("overview.title")}
       subtitle={t("overview.subtitle")}
+      layer={t("layers.all")}
       actions={
-        <label className="fuel-field" style={{ minWidth: 170 }}>
+        <label className="dp-inline-field">
           {t("common.month")}
-          <input className="fuel-input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          <input className="dp-input dp-select--inline" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         </label>
       }
     >
-      {state.error ? <div role="alert" className="fuel-alert is-red"><span>{errorText(state.error)}</span></div> : null}
-      {!data && !state.error ? <p role="status" className="fuel-note">{t("common.loading")}</p> : null}
+      <ErrorBar error={state.error} />
+      {!data && !state.error ? <Loading /> : null}
       {data ? (
-        <div className="fuel-stack" style={{ opacity: state.month === month ? 1 : 0.6 }}>
+        <div className="data-stack" style={{ opacity: state.month === month ? 1 : 0.6 }}>
           <div className="data-kpis">
-            <Kpi label={t("overview.kpiSources")} value={`${ok} / ${sources.length}`} line={t("overview.kpiSourcesLine", { late, never })} tone={late ? "warn" : null} />
-            <Kpi label={t("overview.kpiCompleteness")} value={completeness === null ? "—" : `${n(completeness, 1)}%`} line={t("overview.kpiCompletenessLine")} tone={completeness !== null && completeness < 95 ? "warn" : null} />
-            <Kpi label={t("overview.kpiErrors")} value={n(data.issues.errors, 0)} line={t("overview.kpiErrorsLine", { n: data.issues.waiting_imports })} tone={data.issues.errors ? "warn" : null} />
+            <Kpi label={t("overview.kpiSources")} value={`${ok} / ${sources.length}`} line={t("overview.kpiSourcesLine", { late, never })} />
+            <Kpi label={t("overview.kpiCompleteness")} value={completeness === null ? "—" : `${n(completeness, 1)}%`} line={t("overview.kpiCompletenessLine")} />
+            <Kpi label={t("overview.kpiErrors")} value={n(data.issues.errors, 0)} line={t("overview.kpiErrorsLine", { n: data.issues.waiting_imports })} />
             <Kpi label={t("overview.kpiWarnings")} value={n(data.issues.warnings, 0)} line={t("overview.kpiWarningsLine")} />
           </div>
 
           {quality.length ? (
-            <div className="fuel-card">
-              <h2 className="fuel-section-title">{t("overview.reportsTitle", { month: label })}</h2>
-              <div className="fuel-table-wrap">
-                <table className="fuel-table">
+            <Card title={t("overview.reportsTitle", { month: label })} flush note={t("overview.missingRule")}>
+              <div className="dp-table-wrap">
+                <table className="dp-table">
                   <thead>
                     <tr>
                       <th>{t("overview.cols.dataset")}</th>
                       <th>{t("overview.cols.complete")}</th>
-                      <th className="is-num">{t("overview.cols.days")}</th>
+                      <th className="num">{t("overview.cols.days")}</th>
                       <th>{t("overview.cols.missing")}</th>
                       <th>{t("overview.cols.last")}</th>
-                      <th aria-label={t("overview.import")} />
+                      <th><span className="dp-sr-only">{t("overview.import")}</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -82,13 +82,13 @@ function DataOverview() {
                       <tr key={q.dataset}>
                         <td><strong>{datasetName(q.dataset)}</strong></td>
                         <td>
-                          {!q.started ? <span className="fuel-row-sub">{t("overview.noData")}</span>
-                            : q.score === null ? <span className="fuel-row-sub">{t("overview.notDue")}</span>
+                          {!q.started ? <span className="dp-muted">{t("overview.noData")}</span>
+                            : q.score === null ? <span className="dp-muted">{t("overview.notDue")}</span>
                               : <Bar pct={q.score} />}
                         </td>
-                        <td className="is-num">
+                        <td className="num">
                           {q.started ? `${q.present} / ${q.expected}` : "—"}
-                          {q.every === "monthly" ? <div className="fuel-row-sub">{t("overview.monthly")}</div> : null}
+                          {q.every === "monthly" ? <div className="dp-muted">{t("overview.monthly")}</div> : null}
                         </td>
                         <td>
                           {q.missing.length ? (
@@ -98,46 +98,42 @@ function DataOverview() {
                               ))}
                               {q.missing.length > SHOWN_DAYS ? <span className="data-day">{t("overview.moreMissing", { n: q.missing.length - SHOWN_DAYS })}</span> : null}
                             </div>
-                          ) : q.started ? <span className="fuel-row-sub">{t("overview.noneMissing")}</span> : "—"}
+                          ) : q.started ? <span className="dp-muted">{t("overview.noneMissing")}</span> : "—"}
                         </td>
                         <td>{lastDay[q.dataset] ? dayFull(lastDay[q.dataset]) : "—"}</td>
-                        <td><Link className="fuel-btn is-small" to={`/app/data/imports?dataset=${q.dataset}`}>{t("overview.import")}</Link></td>
+                        <td><Link className="dp-btn dp-btn--outline" to={`/app/data/imports?dataset=${q.dataset}`}>{t("overview.import")}</Link></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <p className="fuel-note" style={{ marginBottom: 0 }}>{t("overview.missingRule")}</p>
-            </div>
+            </Card>
           ) : null}
 
-          <div className="fuel-grid">
-            <div className="fuel-card">
-              <h2 className="fuel-section-title">{t("overview.attention")}</h2>
+          <div className="dp-grid2">
+            <Card title={t("overview.attention")} actions={<Link to="/app/data/sources">{t("nav.sources")}</Link>} flush>
               {attention.length ? (
-                <div style={{ display: "grid", gap: 8 }}>
+                <ul className="dp-sources">
                   {attention.map((s) => (
-                    <div key={s.key} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", fontSize: 13 }}>
+                    <li key={s.key}>
                       <span>
                         <strong>{sourceName(s.key)}</strong>
-                        <span className="fuel-row-sub"> · {s.module === "core" && s.last_day ? dayFull(s.last_day) : s.last_at ? dateTime(s.last_at) : t("sources.statuses.never")}</span>
+                        <span className="dp-muted"> · {s.module === "core" && s.last_day ? dayFull(s.last_day) : s.last_at ? dateTime(s.last_at) : t("sources.statuses.never")}</span>
                       </span>
                       <SourceStatus source={s} />
-                    </div>
+                    </li>
                   ))}
-                  <Link to="/app/data/sources" style={{ fontWeight: 800, fontSize: 13 }}>{t("nav.sources")} →</Link>
-                </div>
-              ) : <div className="fuel-empty">{t("overview.allGood")}</div>}
-            </div>
+                </ul>
+              ) : <div className="dp-empty">{t("overview.allGood")}</div>}
+            </Card>
 
             {data.fuel || data.dispatch ? (
-              <div className="fuel-card">
-                <h2 className="fuel-section-title">{t("overview.modulesTitle")}</h2>
-                <div style={{ display: "grid", gap: 14 }}>
+              <Card title={t("overview.modulesTitle")}>
+                <div className="data-stack">
                   {data.fuel ? (
-                    <div style={{ display: "grid", gap: 4 }}>
+                    <div className="data-rule">
                       <strong>{t("overview.fuel")}</strong>
-                      <span className="fuel-row-sub" style={{ fontSize: 13 }}>
+                      <span className="dp-muted">
                         {t("overview.fuelLine", {
                           records: n(data.fuel.records, 0),
                           pct: data.fuel.passing_pct === null ? "—" : n(data.fuel.passing_pct, 0),
@@ -145,24 +141,24 @@ function DataOverview() {
                           dips: n(data.fuel.missing_dip_days, 0),
                         })}
                       </span>
-                      <Link to="/app/fuel/import" style={{ fontWeight: 800, fontSize: 13 }}>{t("overview.openFuel")} →</Link>
+                      <Link to="/app/fuel/import">{t("overview.openFuel")}</Link>
                     </div>
                   ) : null}
                   {data.dispatch ? (
-                    <div style={{ display: "grid", gap: 4 }}>
+                    <div className="data-rule">
                       <strong>{t("overview.dispatch")}</strong>
-                      <span className="fuel-row-sub" style={{ fontSize: 13 }}>
+                      <span className="dp-muted">
                         {t("overview.dispatchLine", {
                           trips: n(data.dispatch.trips, 0),
                           pct: data.dispatch.passing_pct === null ? "—" : n(data.dispatch.passing_pct, 0),
                           review: n(data.dispatch.needs_review, 0),
                         })}
                       </span>
-                      <Link to="/app/dispatch/trips" style={{ fontWeight: 800, fontSize: 13 }}>{t("overview.openDispatch")} →</Link>
+                      <Link to="/app/dispatch/trips">{t("overview.openDispatch")}</Link>
                     </div>
                   ) : null}
                 </div>
-              </div>
+              </Card>
             ) : null}
           </div>
         </div>

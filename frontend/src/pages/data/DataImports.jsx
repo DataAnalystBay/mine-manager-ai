@@ -13,7 +13,7 @@ import {
   setImportMapping,
   undoImport,
 } from "../../api/dataApi";
-import { BatchStatus, DataPage, Message, RuleText, Severity } from "./DataUi";
+import { BatchStatus, Card, Check, DataPage, Field, Loading, Message, MessageBar, RuleText, Severity } from "./DataUi";
 import { useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
@@ -27,20 +27,22 @@ const DATE_FORMATS = ["DD.MM.YYYY", "YYYY-MM-DD", "MM/DD/YYYY"];
 const OPEN = ["draft", "checked"];
 
 function Steps({ current }) {
-  const { raw } = useDataText();
+  const { t, raw } = useDataText();
   const steps = raw("imports.steps") || [];
   return (
-    <ol className="fuel-wizard" aria-label="Import steps">
-      {steps.map((label, index) => {
-        const state = index < current ? "is-done" : index === current ? "is-current" : "";
-        return (
-          <li key={label} className={`fuel-wizard__step ${state}`} aria-current={index === current ? "step" : undefined}>
-            <span className="fuel-wizard__mark" aria-hidden="true">{index < current ? "✓" : index + 1}</span>
-            <span>{label}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <Card>
+      <ol className="dp-steps" aria-label={t("imports.title")}>
+        {steps.map((label, index) => {
+          const state = index < current ? "is-done" : index === current ? "is-current" : "";
+          return (
+            <li key={label} className={state} aria-current={index === current ? "step" : undefined}>
+              <span className="dp-steps__n" aria-hidden="true">{index < current ? "✓" : index + 1}</span>
+              <span>{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </Card>
   );
 }
 
@@ -69,44 +71,52 @@ function Mapping({ batch, onChecked, setMessage }) {
   };
 
   return (
-    <div className="fuel-card" style={{ gap: 12 }}>
-      <h2 className="fuel-section-title" style={{ margin: 0 }}>{t("imports.mapTitle")}</h2>
-      <p className="fuel-note" style={{ margin: 0 }}>{batch.options?.remembered_from ? t("imports.remembered") : t("imports.mapHint")}</p>
-      <div className="data-mapping">
-        {(batch.fields || []).map((field) => (
-          <label key={field.key} className="fuel-field">
-            <span>{fieldName(field.key)}{field.unit ? ` (${field.unit})` : ""}</span>
-            <select
-              className="fuel-input"
-              value={mapping[field.key] ?? ""}
-              onChange={(e) => setMapping({ ...mapping, [field.key]: e.target.value === "" ? null : Number(e.target.value) })}
-            >
-              <option value="">{t("imports.notMatched")}</option>
-              {(batch.columns || []).map((column, index) => (
-                <option key={`${column}-${index}`} value={index}>{column || `#${index + 1}`}</option>
-              ))}
-            </select>
-            <span className="data-sample" title={sample(mapping[field.key])}>{sample(mapping[field.key]) || " "}</span>
-          </label>
-        ))}
-        <label className="fuel-field">
-          {t("imports.dateFormat")}
-          <select className="fuel-input" value={dateFormat} onChange={(e) => setDateFormat(e.target.value)}>
-            {DATE_FORMATS.map((format) => <option key={format} value={format}>{format}</option>)}
-          </select>
-        </label>
+    <Card title={t("imports.mapTitle")} actions={<span className="dp-muted">{batch.filename}</span>}>
+      <div className="data-stack">
+        <MessageBar tone={batch.options?.remembered_from ? "success" : "info"}>
+          {batch.options?.remembered_from ? t("imports.remembered") : t("imports.mapHint")}
+        </MessageBar>
+        <div className="data-mapping">
+          {(batch.fields || []).map((field) => (
+            <Field key={field.key} label={`${fieldName(field.key)}${field.unit ? ` (${field.unit})` : ""}`}>
+              {({ id }) => (
+                <>
+                  <select
+                    id={id}
+                    className="dp-select"
+                    value={mapping[field.key] ?? ""}
+                    onChange={(e) => setMapping({ ...mapping, [field.key]: e.target.value === "" ? null : Number(e.target.value) })}
+                  >
+                    <option value="">{t("imports.notMatched")}</option>
+                    {(batch.columns || []).map((column, index) => (
+                      <option key={`${column}-${index}`} value={index}>{column || `#${index + 1}`}</option>
+                    ))}
+                  </select>
+                  <span className="data-sample" title={sample(mapping[field.key])}>{sample(mapping[field.key])}</span>
+                </>
+              )}
+            </Field>
+          ))}
+          <Field label={t("imports.dateFormat")}>
+            {({ id }) => (
+              <select id={id} className="dp-select" value={dateFormat} onChange={(e) => setDateFormat(e.target.value)}>
+                {DATE_FORMATS.map((format) => <option key={format} value={format}>{format}</option>)}
+              </select>
+            )}
+          </Field>
+        </div>
+        <div className="data-actions">
+          <button type="button" className="dp-btn dp-btn--primary" onClick={check} disabled={busy}>
+            {busy ? t("imports.checking") : t("imports.check")}
+          </button>
+        </div>
       </div>
-      <div>
-        <button type="button" className="fuel-btn is-primary" onClick={check} disabled={busy}>
-          {busy ? t("imports.checking") : t("imports.check")}
-        </button>
-      </div>
-    </div>
+    </Card>
   );
 }
 
-function CheckResult({ batch, canManage, onPublished, onDiscarded, setMessage }) {
-  const { t, n, day, fieldName, errorText } = useDataText();
+function CheckResult({ batch, canManage, onPublished, onDiscarded, onRemap, setMessage }) {
+  const { t, n, day, fieldName, errorText, datasetName } = useDataText();
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const summary = batch.summary || {};
@@ -138,68 +148,77 @@ function CheckResult({ batch, canManage, onPublished, onDiscarded, setMessage })
     }
   };
 
-  const chip = (value, key, tone) => (
-    <span className={`fuel-pill ${tone}`}>{t(`imports.summary.${key}`)}: {n(value || 0, 0)}</span>
+  const box = (value, key, tone) => (
+    <div className={`data-summary__box${tone ? ` is-${tone}` : ""}`}>
+      <span>{t(`imports.summary.${key}`)}</span>
+      <strong>{n(value || 0, 0)}</strong>
+    </div>
   );
 
   return (
-    <div className="fuel-card" style={{ gap: 12 }}>
-      <h2 className="fuel-section-title" style={{ margin: 0 }}>{t("imports.resultTitle")}</h2>
-      <div className="data-summary">
-        {chip(summary.rows, "rows", "is-gray")}
-        {chip(summary.new_days, "new", "is-green")}
-        {chip(summary.changed_days, "changed", summary.changed_days ? "is-orange" : "is-gray")}
-        {chip(summary.unchanged_days, "unchanged", "is-gray")}
-        {chip(summary.errors, "errors", summary.errors ? "is-red" : "is-gray")}
-        {chip(summary.warnings, "warnings", summary.warnings ? "is-orange" : "is-gray")}
-      </div>
-      {!issues.length ? <div className="fuel-alert is-green" role="status"><span>{t("imports.noProblems")}</span></div> : null}
-      {errors.length ? <div className="fuel-alert is-red" role="alert"><span>{t("imports.errorsBlock")}</span></div> : null}
-      {issues.length ? (
-        <div className="fuel-table-wrap">
-          <table className="fuel-table">
-            <thead>
-              <tr>
-                <th>{t("quality.cols.row")}</th>
-                <th>{t("quality.cols.day")}</th>
-                <th>{t("quality.cols.field")}</th>
-                <th>{t("quality.cols.problem")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {issues.slice(0, 200).map((issue) => (
-                <tr key={issue.id}>
-                  <td className="is-num">{issue.row_number || "—"}</td>
-                  <td>{issue.record_date ? day(issue.record_date) : "—"}</td>
-                  <td>{issue.field ? fieldName(issue.field) : "—"}</td>
-                  <td><RuleText issue={issue} /></td>
-                  <td><Severity severity={issue.severity} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <Card
+      title={t("imports.resultTitle")}
+      actions={
+        <span className="data-actions">
+          <span className="dp-muted">{batch.filename} · {datasetName(batch.dataset)}</span>
+          <button type="button" className="dp-btn dp-btn--outline" onClick={onRemap}>{t("imports.mapTitle")}</button>
+        </span>
+      }
+    >
+      <div className="data-stack">
+        <div className="data-summary">
+          {box(summary.rows, "rows")}
+          {box(summary.new_days, "new")}
+          {box(summary.changed_days, "changed")}
+          {box(summary.unchanged_days, "unchanged")}
+          {box(summary.errors, "errors", summary.errors ? "bad" : "ok")}
+          {box(summary.warnings, "warnings", summary.warnings ? "warn" : null)}
         </div>
-      ) : null}
-      {!errors.length && warnings.length ? (
-        <label className="fuel-check">
-          <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
-          {t("imports.acceptWarnings", { n: warnings.length })}
-        </label>
-      ) : null}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button
-          type="button"
-          className="fuel-btn is-primary"
-          onClick={publish}
-          disabled={busy || errors.length > 0 || (warnings.length > 0 && !accepted) || !summary.rows}
-        >
-          {busy ? t("imports.publishing") : t("imports.publish")}
-        </button>
-        <button type="button" className="fuel-btn" onClick={discard} disabled={busy}>{t("imports.discard")}</button>
+        {!issues.length ? <MessageBar tone="success">{t("imports.noProblems")}</MessageBar> : null}
+        {errors.length ? <MessageBar tone="error">{t("imports.errorsBlock")}</MessageBar> : null}
+        {issues.length ? (
+          <div className="dp-table-wrap">
+            <table className="dp-table">
+              <thead>
+                <tr>
+                  <th className="num">{t("quality.cols.row")}</th>
+                  <th>{t("quality.cols.day")}</th>
+                  <th>{t("quality.cols.field")}</th>
+                  <th>{t("quality.cols.problem")}</th>
+                  <th><span className="dp-sr-only">{t("severity.error")}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {issues.slice(0, 200).map((issue) => (
+                  <tr key={issue.id}>
+                    <td className="num">{issue.row_number || "—"}</td>
+                    <td>{issue.record_date ? day(issue.record_date) : "—"}</td>
+                    <td>{issue.field ? fieldName(issue.field) : "—"}</td>
+                    <td><RuleText issue={issue} /></td>
+                    <td><Severity severity={issue.severity} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+        {!errors.length && warnings.length ? (
+          <Check label={t("imports.acceptWarnings", { n: warnings.length })} checked={accepted} onChange={setAccepted} />
+        ) : null}
+        <div className="data-actions">
+          <button
+            type="button"
+            className="dp-btn dp-btn--primary"
+            onClick={publish}
+            disabled={busy || errors.length > 0 || (warnings.length > 0 && !accepted) || !summary.rows}
+          >
+            {busy ? t("imports.publishing") : t("imports.publish")}
+          </button>
+          <button type="button" className="dp-btn dp-btn--outline" onClick={discard} disabled={busy}>{t("imports.discard")}</button>
+          {!canManage && summary.changed_days ? <span className="dp-muted">{t("imports.undoManager")}</span> : null}
+        </div>
       </div>
-      {!canManage && summary.changed_days ? <p className="fuel-note" style={{ margin: 0 }}>{t("imports.undoManager")}</p> : null}
-    </div>
+    </Card>
   );
 }
 
@@ -277,63 +296,64 @@ function DataImports() {
   };
 
   return (
-    <DataPage title={t("imports.title")} subtitle={t("imports.subtitle")}>
+    <DataPage title={t("imports.title")} subtitle={t("imports.subtitle")} layer={t("layers.bronze")} layerTone="platform">
       <Steps current={step} />
       <Message message={message} />
 
       {!batch || !OPEN.includes(batch.status) ? (
-        <form className="fuel-card" onSubmit={upload} style={{ gap: 12 }}>
-          <div className="fuel-filters">
-            <label className="fuel-field">{t("imports.chooseDataset")}
-              <select className="fuel-input" value={dataset} onChange={(e) => choose(e.target.value)}>
-                {(datasets || []).map((d) => <option key={d.key} value={d.key}>{datasetName(d.key)}</option>)}
-              </select>
-            </label>
-            <label className="fuel-field" style={{ flex: "2 1 260px" }}>{t("imports.chooseFile")}
-              <input className="fuel-input" type="file" accept=".xlsx,.csv" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-            </label>
-            <button type="submit" className="fuel-btn is-primary" disabled={busy || !file || !dataset}>
-              {busy ? t("imports.uploading") : t("imports.upload")}
-            </button>
-          </div>
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
-            {dataset ? (
-              <button type="button" className="fuel-btn is-link" onClick={() => downloadTemplate(dataset).catch((err) => setMessage({ kind: "error", text: errorText(err) }))}>
-                {t("imports.template")}
+        <Card>
+          <form className="data-stack" onSubmit={upload}>
+            <div className="data-upload">
+              <Field label={t("imports.chooseDataset")}>
+                {({ id }) => (
+                  <select id={id} className="dp-select" value={dataset} onChange={(e) => choose(e.target.value)}>
+                    {(datasets || []).map((d) => <option key={d.key} value={d.key}>{datasetName(d.key)}</option>)}
+                  </select>
+                )}
+              </Field>
+              <div className="data-upload__wide">
+                <Field label={t("imports.chooseFile")}>
+                  {({ id }) => <input id={id} className="dp-input" type="file" accept=".xlsx,.csv" onChange={(e) => setFile(e.target.files?.[0] || null)} />}
+                </Field>
+              </div>
+              <button type="submit" className="dp-btn dp-btn--primary" disabled={busy || !file || !dataset}>
+                {busy ? t("imports.uploading") : t("imports.upload")}
               </button>
-            ) : null}
-            <Link to="/app/upload" className="fuel-row-sub">{t("imports.oldPage")}</Link>
-          </div>
-        </form>
+            </div>
+            <MessageBar tone="info">{t("imports.subtitle")}</MessageBar>
+            <div className="data-actions">
+              {dataset ? (
+                <button type="button" className="dp-btn dp-btn--outline" onClick={() => downloadTemplate(dataset).catch((err) => setMessage({ kind: "error", text: errorText(err) }))}>
+                  {t("imports.template")}
+                </button>
+              ) : null}
+              <Link to="/app/upload">{t("imports.oldPage")}</Link>
+            </div>
+          </form>
+        </Card>
       ) : null}
 
       {batch && batch.status === "draft" ? (
         <Mapping key={batch.id} batch={batch} onChecked={setBatch} setMessage={setMessage} />
       ) : null}
       {batch && batch.status === "checked" ? (
-        <>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span className="fuel-row-sub" style={{ fontSize: 13 }}><strong>{batch.filename}</strong> · {datasetName(batch.dataset)}</span>
-            <button type="button" className="fuel-btn is-small" onClick={() => setBatch({ ...batch, status: "draft" })}>{t("imports.mapTitle")}</button>
-          </div>
-          <CheckResult
-            key={`${batch.id}-${batch.checked_at}`}
-            batch={batch}
-            canManage={canManage}
-            setMessage={setMessage}
-            onPublished={(result) => { setBatch(result); loadHistory(); }}
-            onDiscarded={(result) => { setBatch(result); loadHistory(); }}
-          />
-        </>
+        <CheckResult
+          key={`${batch.id}-${batch.checked_at}`}
+          batch={batch}
+          canManage={canManage}
+          setMessage={setMessage}
+          onRemap={() => setBatch({ ...batch, status: "draft" })}
+          onPublished={(result) => { setBatch(result); loadHistory(); }}
+          onDiscarded={(result) => { setBatch(result); loadHistory(); }}
+        />
       ) : null}
 
-      <div className="fuel-card">
-        <h2 className="fuel-section-title">{t("imports.historyTitle")}</h2>
-        {history === null ? <p role="status" className="fuel-note">{t("common.loading")}</p> : null}
-        {history && !history.length ? <div className="fuel-empty">{t("imports.none")}</div> : null}
+      <Card title={t("imports.historyTitle")} flush>
+        {history === null ? <div className="dp-card__body"><Loading /></div> : null}
+        {history && !history.length ? <div className="dp-empty">{t("imports.none")}</div> : null}
         {history && history.length ? (
-          <div className="fuel-table-wrap">
-            <table className="fuel-table">
+          <div className="dp-table-wrap">
+            <table className="dp-table">
               <thead>
                 <tr>
                   <th>{t("imports.cols.file")}</th>
@@ -342,7 +362,7 @@ function DataImports() {
                   <th>{t("imports.cols.result")}</th>
                   <th>{t("imports.cols.by")}</th>
                   <th>{t("imports.cols.when")}</th>
-                  <th />
+                  <th><span className="dp-sr-only">{t("common.open")}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -350,7 +370,7 @@ function DataImports() {
                   <tr key={row.id}>
                     <td>
                       <strong>{row.filename}</strong>
-                      <div className="fuel-row-sub">{t(`imports.channel.${row.channel}`)}</div>
+                      <div className="dp-muted">{t(`imports.channel.${row.channel}`)}</div>
                     </td>
                     <td>{datasetName(row.dataset)}</td>
                     <td><BatchStatus status={row.status} /></td>
@@ -358,13 +378,13 @@ function DataImports() {
                       {row.summary?.rows !== undefined
                         ? t("imports.resultLine", { new: n(row.summary.new_days || 0, 0), changed: n(row.summary.changed_days || 0, 0) })
                         : "—"}
-                      {row.summary?.errors ? <div className="fuel-row-sub" style={{ color: "#991b1b" }}>{n(row.summary.errors, 0)} {t("imports.summary.errors")}</div> : null}
+                      {row.summary?.errors ? <div className="dp-muted">{n(row.summary.errors, 0)} {t("imports.summary.errors")}</div> : null}
                     </td>
                     <td>{row.published_by_name || row.created_by_name || "—"}</td>
                     <td>{dateTime(row.published_at || row.created_at)}</td>
                     <td style={{ whiteSpace: "nowrap" }}>
-                      {OPEN.includes(row.status) ? <button type="button" className="fuel-btn is-small" onClick={() => open(row.id)}>{t("common.open")}</button> : null}
-                      {row.status === "published" && canManage ? <button type="button" className="fuel-btn is-small" onClick={() => undo(row)}>{t("imports.undo")}</button> : null}
+                      {OPEN.includes(row.status) ? <button type="button" className="dp-btn dp-btn--outline" onClick={() => open(row.id)}>{t("common.open")}</button> : null}
+                      {row.status === "published" && canManage ? <button type="button" className="dp-btn dp-btn--danger" onClick={() => undo(row)}>{t("imports.undo")}</button> : null}
                     </td>
                   </tr>
                 ))}
@@ -372,7 +392,7 @@ function DataImports() {
             </table>
           </div>
         ) : null}
-      </div>
+      </Card>
     </DataPage>
   );
 }

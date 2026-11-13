@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { listKpis } from "../../api/dataApi";
-import { DataPage } from "./DataUi";
+import { Card, Chip, DataPage, ErrorBar, Loading } from "./DataUi";
 import { useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
@@ -10,53 +10,56 @@ import useDataText from "./useDataText";
 const MODULES = ["core", "fuel", "dispatch"];
 
 function DataKpis() {
-  const { t, raw, errorText, sourceName } = useDataText();
+  const { t, raw, sourceName } = useDataText();
   const { canUse } = useDataAccess();
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
+  const [selected, setSelected] = useState(null);
 
   useEffect(() => {
     if (canUse) listKpis().then(setRows).catch(setError);
   }, [canUse]);
 
+  const nameOf = (kpi) => (raw(`kpis.names.${kpi.key}`) || [kpi.key, ""]);
+  const current = rows ? rows.find((k) => k.key === selected) || rows[0] : null;
+
   return (
-    <DataPage title={t("kpis.title")} subtitle={t("kpis.subtitle")}>
-      {error ? <div role="alert" className="fuel-alert is-red"><span>{errorText(error)}</span></div> : null}
-      {rows === null && !error ? <p role="status" className="fuel-note">{t("common.loading")}</p> : null}
-      {rows
-        ? MODULES.filter((module) => rows.some((k) => k.module === module)).map((module) => (
-          <div key={module} className="fuel-card">
-            <h2 className="fuel-section-title">{t(`sources.modules.${module}`)}</h2>
-            <div className="fuel-table-wrap">
-              <table className="fuel-table">
-                <thead>
-                  <tr>
-                    <th>{t("kpis.cols.kpi")}</th>
-                    <th>{t("kpis.cols.meaning")}</th>
-                    <th>{t("kpis.cols.formula")}</th>
-                    <th>{t("kpis.cols.unit")}</th>
-                    <th>{t("kpis.cols.source")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.filter((k) => k.module === module).map((kpi) => {
-                    const [name, meaning] = raw(`kpis.names.${kpi.key}`) || [kpi.key, ""];
-                    return (
-                      <tr key={kpi.key}>
-                        <td><strong>{name}</strong></td>
-                        <td>{meaning}</td>
-                        <td><code style={{ fontSize: 12 }}>{kpi.formula}</code></td>
-                        <td>{kpi.unit}</td>
-                        <td>{sourceName(kpi.dataset)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+    <DataPage title={t("kpis.title")} subtitle={t("kpis.subtitle")} layer={t("layers.goldKpi")} layerTone="platform">
+      <ErrorBar error={error} />
+      {rows === null && !error ? <Loading /> : null}
+      {rows && current ? (
+        <div className="dp-split">
+          <div className="dp-split__side" style={{ flex: "1 1 280px" }}>
+            <Card flush>
+              {MODULES.filter((module) => rows.some((k) => k.module === module)).map((module) => (
+                <div key={module}>
+                  <div className="dp-card__head"><h2 className="dp-h2">{t(`sources.modules.${module}`)}</h2></div>
+                  <ul className="dp-sources">
+                    {rows.filter((k) => k.module === module).map((kpi) => (
+                      <li key={kpi.key} aria-current={kpi.key === current.key ? "true" : undefined} style={kpi.key === current.key ? { background: "var(--selbg)" } : undefined}>
+                        <button type="button" className="dp-row-button" onClick={() => setSelected(kpi.key)}>{nameOf(kpi)[0]}</button>
+                        <span className="dp-muted">{kpi.unit}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </Card>
           </div>
-        ))
-        : null}
+          <div className="dp-split__main">
+            <Card title={nameOf(current)[0]} actions={<Chip>{t(`sources.modules.${current.module}`)}</Chip>}>
+              <div className="data-stack">
+                <p className="dp-subtitle" style={{ margin: 0 }}>{nameOf(current)[1]}</p>
+                <div className="dp-note"><span className="dp-muted">{t("kpis.cols.formula")}</span><div className="data-formula" style={{ fontSize: 15, marginTop: 4 }}>{current.formula}</div></div>
+                <dl className="data-kv">
+                  <dt>{t("kpis.cols.unit")}</dt><dd>{current.unit || "—"}</dd>
+                  <dt>{t("kpis.cols.source")}</dt><dd>{sourceName(current.dataset)}</dd>
+                </dl>
+              </div>
+            </Card>
+          </div>
+        </div>
+      ) : null}
     </DataPage>
   );
 }

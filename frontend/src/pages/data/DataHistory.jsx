@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 
 import { getHistory, listDatasets } from "../../api/dataApi";
-import { DataPage, ValueChange } from "./DataUi";
+import { Card, Chip, DataPage, ErrorBar, Loading, MessageBar, ValueChange } from "./DataUi";
 import { useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
 /* Data Management · Change history: every published change to a report day. */
 
-const TONES = { created: "is-green", updated: "is-orange", restored: "is-blue", removed: "is-gray" };
+const TONES = { created: "ok", updated: "info", restored: "warn", removed: "bad" };
 
 function DataHistory() {
-  const { t, dateTime, datasetName, errorText, dayFull } = useDataText();
+  const { t, dateTime, datasetName, dayFull } = useDataText();
   const { canUse } = useDataAccess();
   const [filters, setFilters] = useState({ dataset: "", from: "", to: "" });
   const [datasets, setDatasets] = useState([]);
@@ -38,28 +38,31 @@ function DataHistory() {
   const set = (name) => (event) => setFilters({ ...filters, [name]: event.target.value });
 
   return (
-    <DataPage title={t("history.title")} subtitle={t("history.subtitle")}>
-      <div className="fuel-card" style={{ gap: 12 }}>
-        <div className="fuel-filters">
-          <label className="fuel-field">{t("common.dataset")}
-            <select className="fuel-input" value={filters.dataset} onChange={set("dataset")}>
+    <DataPage title={t("history.title")} subtitle={t("history.subtitle")} layer={t("layers.silverHistory")} layerTone="platform">
+      <div role="toolbar" aria-label={t("history.title")} className="dp-commandbar">
+        <div className="dp-filters" style={{ padding: "4px 6px" }}>
+          <label className="dp-inline-field">{t("common.dataset")}
+            <select className="dp-select dp-select--inline" value={filters.dataset} onChange={set("dataset")}>
               <option value="">{t("common.allDatasets")}</option>
               {datasets.map((d) => <option key={d.key} value={d.key}>{datasetName(d.key)}</option>)}
             </select>
           </label>
-          <label className="fuel-field">{t("history.from")}
-            <input className="fuel-input" type="date" value={filters.from} onChange={set("from")} />
+          <label className="dp-inline-field">{t("history.from")}
+            <input className="dp-input dp-select--inline" type="date" value={filters.from} onChange={set("from")} />
           </label>
-          <label className="fuel-field">{t("history.to")}
-            <input className="fuel-input" type="date" value={filters.to} onChange={set("to")} />
+          <label className="dp-inline-field">{t("history.to")}
+            <input className="dp-input dp-select--inline" type="date" value={filters.to} onChange={set("to")} />
           </label>
         </div>
-        {state.error && state.key === key ? <div role="alert" className="fuel-alert is-red"><span>{errorText(state.error)}</span></div> : null}
-        {rows === null && !state.error ? <p role="status" className="fuel-note">{t("common.loading")}</p> : null}
-        {rows && !rows.length ? <div className="fuel-empty">{t("history.none")}</div> : null}
+      </div>
+      <MessageBar tone="info">{t("history.subtitle")}</MessageBar>
+      {state.key === key ? <ErrorBar error={state.error} /> : null}
+      <Card flush>
+        {rows === null && !state.error ? <div className="dp-card__body"><Loading /></div> : null}
+        {rows && !rows.length ? <div className="dp-empty">{t("history.none")}</div> : null}
         {rows && rows.length ? (
-          <div className="fuel-table-wrap">
-            <table className="fuel-table">
+          <div className="dp-table-wrap">
+            <table className="dp-table">
               <thead>
                 <tr>
                   <th>{t("history.cols.day")}</th>
@@ -76,7 +79,7 @@ function DataHistory() {
                   <tr key={row.id}>
                     <td><strong>{dayFull(row.record_date)}</strong></td>
                     <td>{datasetName(row.dataset)}</td>
-                    <td><span className={`fuel-pill ${TONES[row.action] || "is-gray"}`}>{t(`history.actions.${row.action}`)}</span></td>
+                    <td><Chip tone={TONES[row.action]}>{t(`history.actions.${row.action}`)}</Chip></td>
                     <td><ValueChange before={row.old_values} after={row.new_values} /></td>
                     <td>{row.batch_filename || "—"}</td>
                     <td>{row.changed_by_name || "—"}</td>
@@ -87,7 +90,7 @@ function DataHistory() {
             </table>
           </div>
         ) : null}
-      </div>
+      </Card>
     </DataPage>
   );
 }

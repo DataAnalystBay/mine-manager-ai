@@ -3,14 +3,14 @@ import { Link } from "react-router-dom";
 
 import { getMasterData } from "../../api/dataApi";
 import useModules from "../../hooks/useModules";
-import { DataPage } from "./DataUi";
+import { Card, Chip, DataPage, ErrorBar, Loading, MessageBar } from "./DataUi";
 import { useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
 /* Data Management · Master data: the site, its equipment and its shifts. */
 
 function DataMasterData() {
-  const { t, n, has, errorText } = useDataText();
+  const { t, n, has } = useDataText();
   const { canUse } = useDataAccess();
   const { modules } = useModules();
   const [data, setData] = useState(null);
@@ -24,84 +24,86 @@ function DataMasterData() {
   const equipment = data?.equipment;
 
   return (
-    <DataPage title={t("master.title")} subtitle={t("master.subtitle")}>
-      {error ? <div role="alert" className="fuel-alert is-red"><span>{errorText(error)}</span></div> : null}
-      {!data && !error ? <p role="status" className="fuel-note">{t("common.loading")}</p> : null}
+    <DataPage title={t("master.title")} subtitle={t("master.subtitle")} layer={t("layers.goldMaster")} layerTone="platform">
+      <ErrorBar error={error} />
+      {!data && !error ? <Loading /> : null}
       {data ? (
         <>
-          <div className="fuel-grid">
-            <div className="fuel-card">
-              <h2 className="fuel-section-title">{t("master.site")}</h2>
-              <div style={{ display: "grid", gap: 6, fontSize: 13 }}>
-                <span><span className="fuel-row-sub">{t("master.company")}: </span><strong>{data.site.company_name || "—"}</strong></span>
-                <span><span className="fuel-row-sub">{t("master.mine")}: </span><strong>{data.site.mine_name || "—"}</strong></span>
-                <span><span className="fuel-row-sub">{t("master.type")}: </span><strong>{data.site.mine_type || data.site.operation_profile || "—"}</strong></span>
-              </div>
-            </div>
-            <div className="fuel-card">
-              <h2 className="fuel-section-title">{t("master.equipment")}</h2>
-              <div style={{ display: "grid", gap: 6, fontSize: 13 }}>
-                <strong style={{ fontSize: 16 }}>{t("master.active", { n: n(equipment.active, 0) })}</strong>
-                <span>{t("master.complete", { n: n(equipment.complete, 0) })} · {t("master.telematics", { n: n(equipment.with_telematics, 0) })}</span>
-                <div className="data-summary" aria-label={t("master.byClass")}>
+          <div className="dp-grid2">
+            <Card title={t("master.site")}>
+              <dl className="data-kv">
+                <dt>{t("master.company")}</dt><dd>{data.site.company_name || "—"}</dd>
+                <dt>{t("master.mine")}</dt><dd>{data.site.mine_name || "—"}</dd>
+                <dt>{t("master.type")}</dt><dd>{data.site.mine_type || data.site.operation_profile || "—"}</dd>
+              </dl>
+            </Card>
+            <Card title={t("master.equipment")}>
+              <div className="data-stack">
+                <strong style={{ fontSize: 18 }}>{t("master.active", { n: n(equipment.active, 0) })}</strong>
+                <span className="dp-muted">{t("master.complete", { n: n(equipment.complete, 0) })} · {t("master.telematics", { n: n(equipment.with_telematics, 0) })}</span>
+                <div className="dp-chips" aria-label={t("master.byClass")}>
                   {Object.entries(equipment.by_class).map(([cls, count]) => (
-                    <span key={cls} className="fuel-pill is-gray">{className(cls)} · {count}</span>
+                    <Chip key={cls}>{className(cls)} · {count}</Chip>
                   ))}
                 </div>
               </div>
-            </div>
+            </Card>
           </div>
 
-          <div className="fuel-card">
-            <h2 className="fuel-section-title">{t("master.incompleteTitle")}</h2>
+          <Card
+            title={t("master.incompleteTitle")}
+            flush
+            actions={
+              equipment.incomplete.length ? (
+                <span className="data-actions">
+                  {modules.fuel ? <Link to="/app/fuel/setup?tab=equipment">{t("master.editFuel")}</Link> : null}
+                  {modules.dispatch ? <Link to="/app/dispatch/setup">{t("master.editDispatch")}</Link> : null}
+                </span>
+              ) : null
+            }
+          >
             {equipment.incomplete.length ? (
-              <>
-                <div className="fuel-table-wrap">
-                  <table className="fuel-table">
-                    <thead>
-                      <tr>
-                        <th>{t("master.cols.code")}</th>
-                        <th>{t("master.cols.cls")}</th>
-                        <th>{t("master.cols.missing")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {equipment.incomplete.map((unit) => (
-                        <tr key={unit.id}>
-                          <td><strong>{unit.code}</strong></td>
-                          <td>{className(unit.equipment_class)}</td>
-                          <td>{unit.missing.map((m) => t(`master.missing.${m}`)).join(", ")}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 10, fontSize: 13 }}>
-                  {modules.fuel ? <Link to="/app/fuel/setup?tab=equipment" style={{ fontWeight: 800 }}>{t("master.editFuel")} →</Link> : null}
-                  {modules.dispatch ? <Link to="/app/dispatch/setup" style={{ fontWeight: 800 }}>{t("master.editDispatch")} →</Link> : null}
-                </div>
-              </>
-            ) : <div className="fuel-empty">{t("master.allComplete")}</div>}
-          </div>
-
-          <div className="fuel-card">
-            <h2 className="fuel-section-title">{t("master.shifts")}</h2>
-            {data.shifts.length ? (
-              <div className="fuel-table-wrap">
-                <table className="fuel-table">
+              <div className="dp-table-wrap">
+                <table className="dp-table">
+                  <thead>
+                    <tr>
+                      <th>{t("master.cols.code")}</th>
+                      <th>{t("master.cols.cls")}</th>
+                      <th>{t("master.cols.missing")}</th>
+                    </tr>
+                  </thead>
                   <tbody>
-                    {data.shifts.map((shift, index) => (
-                      <tr key={`${shift.source}-${shift.name}-${index}`}>
-                        <td><strong>{shift.name}</strong></td>
-                        <td>{shift.start}–{shift.end}</td>
-                        <td><span className="fuel-pill is-gray">{t(`master.shiftSource.${shift.source}`)}</span></td>
+                    {equipment.incomplete.map((unit) => (
+                      <tr key={unit.id}>
+                        <td><strong>{unit.code}</strong></td>
+                        <td>{className(unit.equipment_class)}</td>
+                        <td><div className="dp-chips">{unit.missing.map((m) => <Chip key={m} tone="warn">{t(`master.missing.${m}`)}</Chip>)}</div></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            ) : <div className="fuel-empty">{t("master.noShifts")}</div>}
-          </div>
+            ) : <div className="dp-empty">{t("master.allComplete")}</div>}
+          </Card>
+
+          <Card title={t("master.shifts")} flush>
+            {data.shifts.length ? (
+              <div className="dp-table-wrap">
+                <table className="dp-table">
+                  <tbody>
+                    {data.shifts.map((shift, index) => (
+                      <tr key={`${shift.source}-${shift.name}-${index}`}>
+                        <td><strong>{shift.name}</strong></td>
+                        <td className="num">{shift.start}–{shift.end}</td>
+                        <td><Chip>{t(`master.shiftSource.${shift.source}`)}</Chip></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <div className="dp-empty">{t("master.noShifts")}</div>}
+          </Card>
+          <MessageBar tone="info">{t("master.subtitle")}</MessageBar>
         </>
       ) : null}
     </DataPage>

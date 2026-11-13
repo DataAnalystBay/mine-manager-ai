@@ -1602,8 +1602,8 @@ function Sidebar({ onNavigate }) {
               </Box>
 
 
-              {/* Mine Dispatch pages only: light / dark (T12) */}
-              {area === "dispatch" ? <DispatchThemeSwitch /> : null}
+              {/* Fluent pages (Mine Dispatch, Data Management): one shared light / dark choice */}
+              {area === "dispatch" || area === "data" ? <DispatchThemeSwitch /> : null}
 
               {/* Language Selector */}
 
