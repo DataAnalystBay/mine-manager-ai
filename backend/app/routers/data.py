@@ -31,7 +31,7 @@ from app.auth.dependencies import (
 from app.database import get_db
 from app.models.user import User
 from app.services import module_license_service, tenant_service
-from app.services.data import batch_service, grid_service, health_service, notification_service
+from app.services.data import batch_service, grid_service, health_service, notification_service, setup_service
 from app.services.data import datasets as ds_mod
 from app.services.data.common import error, month_bounds, utc_now
 from app.services.data.files import MAX_BYTES
@@ -150,6 +150,32 @@ def my_work(
     """The signed-in person's list: owned reports (Superintendent) or site decisions (managers)."""
     return grid_service.my_work(db, tenant, site_modules(tenant, db), utc_now(), user=current_user,
                                 manager=is_manager(current_user))
+
+
+class SetupMark(BaseModel):
+    done: bool = True
+
+
+@router.get("/setup")
+def setup(
+    tenant: dict = Depends(data_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_report_uploader),
+):
+    """The six first-day steps of a new site, worked out from its data."""
+    return setup_service.setup(db, tenant, site_modules(tenant, db), utc_now())
+
+
+@router.put("/setup/{step}")
+def mark_setup_step(
+    step: str,
+    data: SetupMark,
+    tenant: dict = Depends(data_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_mine_management),
+):
+    setup_service.mark(db, tenant, step, data.done, current_user)
+    return setup_service.setup(db, tenant, site_modules(tenant, db), utc_now())
 
 
 @router.get("/datasets")

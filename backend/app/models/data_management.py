@@ -9,6 +9,8 @@ Data Management (Phase 1, Data Foundation).
                           so changes can be seen and undone
     data_email_log        every late-report email tried, so one is never
                           sent twice for the same report
+    data_setup_steps      first-day setup steps a manager marked done by
+                          hand (the others are worked out from the data)
 
 The trusted (Gold) tables stay where they are: Core's *_daily tables and
 each module's own records.
@@ -154,3 +156,19 @@ class DataEmailLog(Base):
     error = Column(String(500), nullable=True)
     subject = Column(String(255), nullable=True)
     sent_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class DataSetupStep(Base):
+    """A first-day setup step a manager marked done (or started without, like history)."""
+
+    __tablename__ = "data_setup_steps"
+    __table_args__ = (
+        UniqueConstraint("company_id", "mine_id", "step", name="uq_data_setup_steps_step"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = _company()
+    mine_id = _mine()
+    step = Column(String(30), nullable=False)            # master_data | owners | history | alerts | first_week
+    done_by_name = Column(String(255), nullable=True)
+    done_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

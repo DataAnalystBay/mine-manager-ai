@@ -34,7 +34,7 @@ from app.models.fuel import (
 )
 
 # Data Management (shared data foundation).
-from app.models.data_management import DataBatch, DataEmailLog, DataIssue, DataRecordVersion, DataSource
+from app.models.data_management import DataBatch, DataEmailLog, DataIssue, DataRecordVersion, DataSetupStep, DataSource
 
 # Mine Dispatch (kept apart from the Fuel block so both can grow).
 from app.models.dispatch import (
@@ -143,5 +143,6 @@ __all__ += [
     "DataIssue",
     "DataRecordVersion",
     "DataEmailLog",
+    "DataSetupStep",
     "DataSource",
 ]

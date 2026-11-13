@@ -5,6 +5,7 @@ import { lazy } from "react";
 export const DataHome = lazy(() => import("./DataHome"));
 export const DataOverview = lazy(() => import("./DataOverview"));
 export const DataMyWork = lazy(() => import("./DataMyWork"));
+export const DataFirstDay = lazy(() => import("./DataFirstDay"));
 export const DataPhone = lazy(() => import("./DataPhone"));
 export const DataSources = lazy(() => import("./DataSources"));
 export const DataImports = lazy(() => import("./DataImports"));

@@ -22,7 +22,7 @@ from app.models.auth_company import Company
 from app.models.data_management import DataEmailLog, DataIssue, DataRecordVersion
 from app.models.mine import MineSettings
 from app.models.user import User
-from app.services.data import batch_service, grid_service, health_service, notification_service
+from app.services.data import batch_service, grid_service, health_service, notification_service, setup_service
 from app.services.data.datasets import DATASETS
 
 NOW = datetime(2026, 11, 6, 4, 0, tzinfo=UTC)  # 11-06 12:00 Ulaanbaatar
@@ -42,6 +42,7 @@ TABLES = (
     "data_issues",
     "data_record_versions",
     "data_email_log",
+    "data_setup_steps",
 )
 DAILY = {
     "production_daily": "ore_plan NUMERIC, ore_actual NUMERIC, waste_plan NUMERIC, waste_actual NUMERIC, product_coal NUMERIC",
@@ -487,6 +488,67 @@ class DataEngineTests(unittest.TestCase):
         self.assertEqual([(t["owner_name"], t["expected"]) for t in boss["team"]], [("Б.Ганзориг", 4)])
         self.assertIn("unowned", [t["kind"] for t in boss["tasks"]])
         self.assertEqual({s["key"] for s in boss["sources"]}, {"core.production", "core.fleet", "core.plant", "core.safety"})
+
+    # ---------------- v2: first day at a new site ----------------
+
+    def test_first_day_steps_come_from_the_site_data(self):
+        from app.models.equipment import Equipment
+
+        rows = health_service.ensure_sources(self.db, TENANT_A, CORE_ONLY)
+        for row in rows:
+            row.created_at = datetime(2026, 11, 10, 2, 0, tzinfo=UTC)  # switched on 11.10
+        self.db.commit()
+        at = datetime(2026, 11, 12, 4, 0, tzinfo=UTC)
+
+        def steps():
+            shown = setup_service.setup(self.db, TENANT_A, CORE_ONLY, at)
+            return shown, {s["key"]: s for s in shown["steps"]}
+
+        shown, step = steps()
+        self.assertEqual([s["key"] for s in shown["steps"]], list(setup_service.STEPS))
+        self.assertEqual((shown["started"], shown["done"], shown["complete"]), ("2026-11-10", 1, False))
+        self.assertEqual(step["sources"]["facts"], {"count": 4, "modules": ["core"]})
+        self.assertFalse(step["master_data"]["done"])  # no equipment yet
+        self.assertEqual(step["owners"]["facts"], {"owned": 0, "total": 4})
+        self.assertEqual(step["history"]["facts"], {"first_day": None})
+        self.assertFalse(step["alerts"]["done"])
+        self.assertEqual(step["first_week"]["facts"], {"due": "2026-11-17", "due_passed": False})
+
+        # Past data, every unit complete, an owner with an account for each source.
+        self.publish(csv("04.11.2026,1000,950,4000,3900"))
+        self.db.add(Equipment(company_id=1, mine_id=1, code="HT01", equipment_class="haul_truck", model="CAT 777", is_active=True))
+        owner = self.make_owner()
+        for row in health_service.ensure_sources(self.db, TENANT_A, CORE_ONLY):
+            row.owner_user_id, row.owner_name = owner, "Б.Ганзориг"
+        self.db.commit()
+        shown, step = steps()
+        self.assertEqual({k for k, s in step.items() if s["done"]}, {"sources", "master_data", "owners", "history", "alerts"})
+        self.assertEqual(step["history"]["facts"], {"first_day": "2026-11-04"})
+        self.assertTrue(all(s["automatic"] for k, s in step.items() if k != "first_week"))
+
+        # One email switched off: step 5 is open again.
+        self.production_source().alert_enabled = False
+        self.db.commit()
+        shown, step = steps()
+        self.assertEqual((step["alerts"]["done"], step["alerts"]["facts"]), (False, {"on": 3, "with_account": 4}))
+
+        # Steps 2-6 can be marked by hand; the first step and unknown ones cannot.
+        setup_service.mark(self.db, TENANT_A, "alerts", True, person())
+        setup_service.mark(self.db, TENANT_A, "first_week", True, person())
+        setup_service.mark(self.db, TENANT_A, "first_week", True, person())  # twice is fine
+        shown, step = steps()
+        self.assertEqual((shown["done"], shown["complete"]), (6, True))
+        self.assertEqual((step["first_week"]["marked_by"], step["first_week"]["automatic"]), ("С.Бат", False))
+        for bad in ("sources", "anything"):
+            with self.assertRaises(HTTPException) as caught:
+                setup_service.mark(self.db, TENANT_A, bad, True, person())
+            self.assertEqual(caught.exception.detail["code"], "setup_step_unknown")
+        setup_service.mark(self.db, TENANT_A, "first_week", False, person())
+        shown, step = steps()
+        self.assertEqual((shown["done"], step["first_week"]["marked_by"]), (5, None))
+        # Another site has its own steps.
+        other = setup_service.setup(self.db, TENANT_B, CORE_ONLY, at)
+        self.assertEqual([s["key"] for s in other["steps"] if s["done"]], ["sources"])
 
 
 if __name__ == "__main__":

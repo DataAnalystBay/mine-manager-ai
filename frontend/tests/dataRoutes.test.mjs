@@ -23,6 +23,7 @@ test("Data Management pages are routed and in the sidebar", async () => {
   assert.match(app, /dataPhoneRoutes\(\)/); // the phone screen sits outside the main layout
   assert.match(routes, /path="\/app\/data\/phone"/);
   assert.match(routes, /path="data" element={<DataHome \/>}/); // by role: My work or Data health
+  assert.match(routes, /path="data\/first-day" element={<DataFirstDay \/>}/);
   const paths = [...nav.matchAll(/path: "\/app\/([^"]+)"/g)].map((m) => m[1]);
   assert.equal(paths.length, 8);
   for (const path of paths) {
@@ -47,17 +48,18 @@ test("Data Management text has the same keys in Mongolian and English", async ()
 
 test("every code the Data Management backend returns has text in both languages", async () => {
   const { dataTranslations } = await import("../src/i18n/dataTranslations.js");
-  const [checks, files, batch, health, router, datasets] = await Promise.all([
+  const [checks, files, batch, health, router, datasets, setup] = await Promise.all([
     read("../../backend/app/services/data/checks.py"),
     read("../../backend/app/services/data/files.py"),
     read("../../backend/app/services/data/batch_service.py"),
     read("../../backend/app/services/data/health_service.py"),
     read("../../backend/app/routers/data.py"),
     read("../../backend/app/services/data/datasets.py"),
+    read("../../backend/app/services/data/setup_service.py"),
   ]);
   const rules = new Set([...checks.matchAll(/Finding\("([a-z_]+)"/g)].map((m) => m[1]));
   const errors = new Set(
-    [batch, health, router, files].flatMap((text) => [...text.matchAll(/(?:error|file_error)\("([a-z_]+)"/g)].map((m) => m[1]))
+    [batch, health, router, files, setup].flatMap((text) => [...text.matchAll(/(?:error|file_error)\("([a-z_]+)"/g)].map((m) => m[1]))
   );
   const sources = [...health.matchAll(/^ {4}"((?:core|fuel|dispatch)\.[a-z_]+)": \(/gm)].map((m) => m[1]);
   const kpis = [...health.matchAll(/\{"key": "([a-z_]+)", "module"/g)].map((m) => m[1]);

@@ -63,6 +63,10 @@ export const getMyWork = () => data(client.get("/data/my-work"));
 
 export const getTodo = (scope) => data(client.get("/data/todo", { params: scope ? { scope } : {} }));
 
+export const getSetup = () => data(client.get("/data/setup"));
+
+export const markSetupStep = (step, done) => data(client.put(`/data/setup/${step}`, { done }));
+
 export const listImports = (dataset) => data(client.get("/data/imports", { params: dataset ? { dataset } : {} }));
 
 export const getImport = (id) => data(client.get(`/data/imports/${id}`));

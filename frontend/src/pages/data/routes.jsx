@@ -2,6 +2,7 @@ import { Route } from "react-router-dom";
 
 import ProtectedRoute from "../../components/ProtectedRoute";
 import {
+  DataFirstDay,
   DataHistory,
   DataHome,
   DataImports,
@@ -25,6 +26,7 @@ export function dataAppRoutes() {
       <Route path="data" element={<DataHome />} />
       <Route path="data/health" element={<DataOverview />} />
       <Route path="data/my-work" element={<DataMyWork />} />
+      <Route path="data/first-day" element={<DataFirstDay />} />
       <Route path="data/sources" element={<DataSources />} />
       <Route path="data/imports" element={<DataImports />} />
       <Route path="data/quality" element={<DataQuality />} />

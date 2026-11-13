@@ -47,6 +47,7 @@ TABLES = (
     "data_issues",
     "data_record_versions",
     "data_email_log",
+    "data_setup_steps",
 )
 DAILY = {
     "production_daily": "ore_plan NUMERIC, ore_actual NUMERIC, waste_plan NUMERIC, waste_actual NUMERIC",
@@ -292,6 +293,28 @@ class DataApiTests(unittest.TestCase):
         self.assertEqual(client.get("/api/data/my-work").json()["role"], "super")
         self.as_user("Viewer", 21)
         self.assertEqual(client.get("/api/data/my-work").status_code, 403)
+
+    def test_setup_steps_route(self):
+        client = self.client
+        self.as_user("Viewer", 21)
+        self.assertEqual(client.get("/api/data/setup").status_code, 403)
+        self.as_user("Superintendent", 41)
+        shown = client.get("/api/data/setup")
+        self.assertEqual(shown.status_code, 200, shown.text)
+        self.assertEqual([s["n"] for s in shown.json()["steps"]], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(client.put("/api/data/setup/history", json={"done": True}).status_code, 403)
+        self.as_user("Mine Manager", 12, name="М.Сарнай")
+        marked = client.put("/api/data/setup/history", json={"done": True})
+        self.assertEqual(marked.status_code, 200, marked.text)
+        history = next(s for s in marked.json()["steps"] if s["key"] == "history")
+        self.assertEqual((history["done"], history["marked_by"]), (True, "М.Сарнай"))
+        self.assertEqual(client.put("/api/data/setup/sources", json={"done": True}).json()["detail"]["code"], "setup_step_unknown")
+        self.as_user("Administrator", 31, company_id=2)
+        other = next(s for s in client.get("/api/data/setup").json()["steps"] if s["key"] == "history")
+        self.assertIsNone(other["marked_by"])  # site B never sees site A's marks
+        self.as_user("Mine Manager", 12)
+        cleared = client.put("/api/data/setup/history", json={"done": False}).json()
+        self.assertIsNone(next(s for s in cleared["steps"] if s["key"] == "history")["marked_by"])
 
 
 if __name__ == "__main__":

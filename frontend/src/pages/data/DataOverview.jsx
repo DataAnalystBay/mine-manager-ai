@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { getGrid, getHistory, getOverview, getTodo } from "../../api/dataApi";
+import { getGrid, getHistory, getOverview, getSetup, getTodo } from "../../api/dataApi";
 import { BandBars, DailyGrid, GridLegend, MonthGrid, TodoList } from "./DataGrid";
-import { Card, Chip, DataPage, ErrorBar, Kpi, Loading, ViewTabs } from "./DataUi";
+import { Card, Chip, DataPage, ErrorBar, Kpi, Loading, MessageBar, ViewTabs } from "./DataUi";
 import { monthLabel, useDataAccess } from "./dataHelpers";
 import useDataText from "./useDataText";
 
@@ -39,9 +39,20 @@ function coreCompleteness(quality, grid) {
 
 function DataOverview() {
   const { t, n, localInput, isMongolian, datasetName, dateTime, dayFull } = useDataText();
-  const { canUse } = useDataAccess();
+  const { canUse, canManage } = useDataAccess();
   const [month, setMonth] = useState(() => localInput().slice(0, 7));
   const [state, setState] = useState({ month: null, data: null, error: null });
+  const [setup, setSetup] = useState(null);
+
+  // A new site: show the first-day steps until they are all done (board 03).
+  useEffect(() => {
+    if (!canManage) return undefined;
+    let active = true;
+    getSetup().then((value) => active && setSetup(value)).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [canManage]);
 
   useEffect(() => {
     if (!canUse) return undefined;
@@ -101,6 +112,14 @@ function DataOverview() {
         {data ? <span className="dp-commandbar__meta">{dateTime(data.loadedAt)}</span> : null}
       </div>
       <ErrorBar error={state.error} />
+      {setup && !setup.complete ? (
+        <MessageBar tone="info" action={<Link className="dp-btn dp-btn--primary" to="/app/data/first-day">{t("firstDay.bannerOpen")}</Link>}>
+          <span className="data-setup-banner">
+            <strong>{t("firstDay.banner", { done: setup.done, total: setup.total })}</strong>
+            <span>{t("firstDay.bannerLine")}</span>
+          </span>
+        </MessageBar>
+      ) : null}
       {!data && !state.error ? <Loading /> : null}
       {data ? (
         <div className="data-stack" style={{ opacity: state.month === month ? 1 : 0.6 }}>
