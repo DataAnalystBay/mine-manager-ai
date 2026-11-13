@@ -46,6 +46,7 @@ TABLES = (
     "data_batches",
     "data_issues",
     "data_record_versions",
+    "data_email_log",
 )
 DAILY = {
     "production_daily": "ore_plan NUMERIC, ore_actual NUMERIC, waste_plan NUMERIC, waste_actual NUMERIC",
@@ -240,6 +241,35 @@ class DataApiTests(unittest.TestCase):
         self.assertEqual(self.new_import(production("03.11.2026,1000,950,4000,3900")).status_code, 404)
         self.assertEqual(client.get("/api/data/overview").status_code, 200)
         self.assertEqual(client.get("/api/data/sources").json(), [])
+
+    def test_people_and_due_settings(self):
+        client = self.client
+        with self.Session() as db:
+            from app.models.user import User
+            if db.get(User, 41) is None:
+                db.add_all([
+                    User(id=41, company_id=1, full_name="Б.Ганзориг", email="g@example.test", hashed_password="x", role="Superintendent", is_active=True),
+                    User(id=42, company_id=1, full_name="Viewer V", email="v@example.test", hashed_password="x", role="Viewer", is_active=True),
+                    User(id=43, company_id=2, full_name="Other site", email="o@example.test", hashed_password="x", role="Mine Manager", is_active=True),
+                ])
+                db.commit()
+        self.as_user("Superintendent", 41)
+        self.assertEqual(client.get("/api/data/people").status_code, 403)
+        self.assertEqual(client.get("/api/data/email-log").status_code, 403)
+        self.as_user("Mine Manager", 12)
+        people = client.get("/api/data/people").json()
+        self.assertIn({"id": 41, "name": "Б.Ганзориг", "role": "superintendent", "has_email": True}, people)
+        self.assertNotIn(42, [p["id"] for p in people])  # viewers cannot own a source
+        self.assertNotIn(43, [p["id"] for p in people])  # another site's people
+        source = next(s for s in client.get("/api/data/sources").json() if s["key"] == "core.production")
+        self.assertEqual((source["due_time"], source["due_day"], source["alert_enabled"]), ("10:00", 5, True))
+        bad = client.patch(f"/api/data/sources/{source['id']}", json={"due_time": "7am"})
+        self.assertEqual((bad.status_code, bad.json()["detail"]["code"]), (422, "due_time_invalid"))
+        saved = client.patch(f"/api/data/sources/{source['id']}", json={"owner_user_id": 41, "owner_name": "Б.Ганзориг",
+                                                                       "due_time": "09:00", "alert_enabled": False})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual((saved.json()["due_time"], saved.json()["alert_enabled"], saved.json()["owner_user_id"]), ("09:00", False, 41))
+        self.assertEqual(client.get("/api/data/email-log").json(), [])
 
 
 if __name__ == "__main__":

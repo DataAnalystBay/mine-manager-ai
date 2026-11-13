@@ -55,6 +55,8 @@ export const listSources = () => data(client.get("/data/sources"));
 
 export const updateSource = (id, body) => data(client.patch(`/data/sources/${id}`, body));
 
+export const listPeople = () => data(client.get("/data/people"));
+
 export const listImports = (dataset) => data(client.get("/data/imports", { params: dataset ? { dataset } : {} }));
 
 export const getImport = (id) => data(client.get(`/data/imports/${id}`));

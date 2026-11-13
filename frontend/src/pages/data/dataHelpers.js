@@ -8,7 +8,14 @@ export function useDataAccess() {
   return { canUse: canUseData(user?.role), canManage: canManageData(user?.role) };
 }
 
-const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/* "next day 10:00" / "day 5 of next month · 10:00" for a source. */
+export function dueText(t, source) {
+  if (source.expected === "daily") return t("sources.dueDaily", { time: source.due_time });
+  if (source.expected === "monthly") return t("sources.dueMonthly", { day: source.due_day, time: source.due_time });
+  return "—";
+}
+
+const EN_MONTHS =["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /* "2026-11" -> "2026 оны 11-р сар" / "November 2026". */
 export function monthLabel(month, isMongolian) {

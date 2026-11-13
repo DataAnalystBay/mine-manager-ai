@@ -8,7 +8,8 @@ source that never sent anything says so.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+import re
+from datetime import date, datetime, time, timedelta
 from typing import Optional
 
 from sqlalchemy import func
@@ -135,29 +136,91 @@ def _arrival(db: Session, tenant: dict, key: str) -> dict:
     return {"last_at": None}
 
 
-def _status(expected: str, last_day: Optional[date], arrival: dict, today: date) -> tuple[str, Optional[int]]:
+DEFAULT_DUE_TIME = "10:00"
+DEFAULT_DUE_DAY = 5
+_CLOCK = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def _due_clock(value: Optional[str]) -> time:
+    match = _CLOCK.match(str(value or DEFAULT_DUE_TIME))
+    return time(int(match.group(1)), int(match.group(2))) if match else time(10, 0)
+
+
+def local_now(now) -> datetime:
+    """A moment in site time. A bare date means the end of that day."""
+
+    if isinstance(now, datetime):
+        return as_utc(now).astimezone(SITE_ZONE)
+    return datetime.combine(now, time(23, 59), tzinfo=SITE_ZONE)
+
+
+def _next_month(first: date) -> date:
+    return (first.replace(day=1) + timedelta(days=32)).replace(day=1)
+
+
+def _prev_month(first: date) -> date:
+    return (first.replace(day=1) - timedelta(days=1)).replace(day=1)
+
+
+def due_state(expected: str, last_day: Optional[date], now, due_time: Optional[str] = DEFAULT_DUE_TIME,
+              due_day: Optional[int] = DEFAULT_DUE_DAY) -> dict:
+    """
+    Whether a source's next report is late (v2, due times).
+
+    Daily: the report for day D is due on D+1 at due_time.
+    Monthly: the report for month M is due on day due_day of M+1 at due_time.
+    `period` is the first late report (a day, or a month as YYYY-MM): one
+    late-report email is sent per period. A source that never sent
+    anything is not "late" here; it is "never".
+    """
+
+    local = local_now(now)
+    clock = _due_clock(due_time)
+    today = local.date()
+    calm = {"late": False, "days_late": None, "period": None, "due_at": None}
+    if last_day is None or expected not in ("daily", "monthly"):
+        return calm
+    if expected == "daily":
+        newest_due = today - timedelta(days=1 if local.time() >= clock else 2)
+        if last_day >= newest_due:
+            nxt = last_day + timedelta(days=1)
+            return {**calm, "days_late": 0, "due_at": datetime.combine(nxt + timedelta(days=1), clock, tzinfo=SITE_ZONE)}
+        first_missing = last_day + timedelta(days=1)
+        return {"late": True, "days_late": (newest_due - last_day).days, "period": first_missing.isoformat(),
+                "due_at": datetime.combine(first_missing + timedelta(days=1), clock, tzinfo=SITE_ZONE)}
+    day_no = max(1, min(28, int(due_day or DEFAULT_DUE_DAY)))
+    this_month = today.replace(day=1)
+    due_now = datetime.combine(this_month.replace(day=day_no), clock, tzinfo=SITE_ZONE)
+    newest_due = _prev_month(this_month) if local >= due_now else _prev_month(_prev_month(this_month))
+    last_month = last_day.replace(day=1)
+    if last_month >= newest_due:
+        due_next = _next_month(_next_month(last_month)).replace(day=day_no)
+        return {**calm, "days_late": 0, "due_at": datetime.combine(due_next, clock, tzinfo=SITE_ZONE)}
+    first_missing = _next_month(last_month)
+    due_date = _next_month(first_missing).replace(day=day_no)
+    return {"late": True, "days_late": max(0, (today - due_date).days), "period": first_missing.isoformat()[:7],
+            "due_at": datetime.combine(due_date, clock, tzinfo=SITE_ZONE)}
+
+
+def _status(row: DataSource, last_day: Optional[date], arrival: dict, now) -> tuple[str, Optional[int], dict]:
     detail = arrival.get("detail") or {}
     if detail.get("status") == "error":
-        return "error", None
+        return "error", None, {}
     if last_day is None:
-        return ("never", None) if expected != "none" or detail.get("configured") is not False else ("off", None)
-    if expected == "daily":
-        late = (today - timedelta(days=1) - last_day).days
-        return ("late", late) if late > 0 else ("ok", 0)
-    if expected == "monthly":
-        # Last month's report is due once this month starts.
-        due_from = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
-        late = (due_from - last_day).days
-        return ("late", late) if late > 0 else ("ok", 0)
-    return "ok", None
+        state = "never" if row.expected != "none" or detail.get("configured") is not False else "off"
+        return state, None, {}
+    due = due_state(row.expected, last_day, now, row.due_time, row.due_day)
+    return ("late" if due["late"] else "ok"), due["days_late"], due
 
 
-def serialize_source(db: Session, tenant: dict, row: DataSource, today: date) -> dict:
+def serialize_source(db: Session, tenant: dict, row: DataSource, now) -> dict:
+    """`now` is a moment (or a bare date, meaning the end of that day)."""
+
     module, kind, _ = SOURCES[row.key]
     arrival = _arrival(db, tenant, row.key)
     last_at = as_utc(arrival.get("last_at")) if isinstance(arrival.get("last_at"), datetime) else None
     last_day = arrival.get("last_day") or (last_at.astimezone(SITE_ZONE).date() if last_at else None)
-    status, days_late = _status(row.expected, last_day, arrival, today)
+    status, days_late, due = _status(row, last_day, arrival, now)
     return {
         "id": row.id,
         "key": row.key,
@@ -167,10 +230,15 @@ def serialize_source(db: Session, tenant: dict, row: DataSource, today: date) ->
         "owner_name": row.owner_name,
         "owner_user_id": row.owner_user_id,
         "note": row.note,
+        "due_time": row.due_time or DEFAULT_DUE_TIME,
+        "due_day": row.due_day or DEFAULT_DUE_DAY,
+        "alert_enabled": row.alert_enabled is not False,
         "last_day": iso(last_day),
         "last_at": iso(last_at),
         "status": status,
         "days_late": days_late,
+        "late_period": due.get("period"),
+        "due_at": iso(due.get("due_at")),
         "detail": arrival.get("detail") or {},
     }
 
@@ -190,6 +258,16 @@ def update_source(db: Session, tenant: dict, source_id: int, data, user) -> Data
         row.owner_user_id = values["owner_user_id"]
     if "note" in values:
         row.note = (values["note"] or "").strip()[:300] or None
+    if values.get("due_time") is not None:
+        if not _CLOCK.match(values["due_time"]):
+            raise error("due_time_invalid", "Use HH:MM, for example 10:00")
+        row.due_time = values["due_time"]
+    if values.get("due_day") is not None:
+        if not 1 <= int(values["due_day"]) <= 28:
+            raise error("due_day_invalid", "Choose a day from 1 to 28")
+        row.due_day = int(values["due_day"])
+    if values.get("alert_enabled") is not None:
+        row.alert_enabled = bool(values["alert_enabled"])
     row.updated_by_name = user_name(user)
     db.commit()
     db.refresh(row)
@@ -272,7 +350,7 @@ def _dispatch_quality(db: Session, tenant: dict, month: date) -> Optional[dict]:
 def overview(db: Session, tenant: dict, modules: dict, month: date, now: datetime) -> dict:
     today = site_today(now)
     rows = ensure_sources(db, tenant, modules)
-    sources = [serialize_source(db, tenant, row, today) for row in rows]
+    sources = [serialize_source(db, tenant, row, now) for row in rows]
     every = {row.key: row.expected for row in rows}
     quality = [dataset_quality(db, tenant, ds, month, today, every.get(ds.key, "daily")) for ds in ds_mod.enabled(modules)]
     open_issues = (

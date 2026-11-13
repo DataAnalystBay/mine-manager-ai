@@ -7,6 +7,8 @@ Data Management (Phase 1, Data Foundation).
     data_issues           Silver: what the checks found, row by row
     data_record_versions  Silver: the values a day had before each change,
                           so changes can be seen and undone
+    data_email_log        every late-report email tried, so one is never
+                          sent twice for the same report
 
 The trusted (Gold) tables stay where they are: Core's *_daily tables and
 each module's own records.
@@ -14,6 +16,7 @@ each module's own records.
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Column,
     Date,
     DateTime,
@@ -48,7 +51,12 @@ class DataSource(Base):
     key = Column(String(60), nullable=False)            # core.production, fuel.fills, dispatch.trips ...
     owner_user_id = Column(Integer, nullable=True)
     owner_name = Column(String(255), nullable=True)
-    expected = Column(String(20), nullable=False, default="daily")   # daily | none
+    expected = Column(String(20), nullable=False, default="daily")   # daily | monthly | none
+    # When a report counts as late (v2): daily reports are due the next
+    # day at due_time; monthly ones on due_day of the next month.
+    due_time = Column(String(5), nullable=False, default="10:00", server_default="10:00")
+    due_day = Column(Integer, nullable=False, default=5, server_default="5")
+    alert_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
     note = Column(String(300), nullable=True)
     updated_by_name = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -128,3 +136,21 @@ class DataRecordVersion(Base):
     changed_by_name = Column(String(255), nullable=True)
     changed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     reason = Column(String(300), nullable=True)
+
+
+class DataEmailLog(Base):
+    __tablename__ = "data_email_log"
+    __table_args__ = (
+        Index("ix_data_email_log_period", "company_id", "mine_id", "source_key", "period_key"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = _company()
+    mine_id = _mine()
+    source_key = Column(String(60), nullable=False)
+    period_key = Column(String(20), nullable=False)      # the first late report day (or month)
+    recipients = Column(Integer, nullable=False, default=0)
+    status = Column(String(20), nullable=False)          # sent | skipped | failed
+    error = Column(String(500), nullable=True)
+    subject = Column(String(255), nullable=True)
+    sent_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -234,6 +234,35 @@
   gap: 8px;
 }
 
+/* ---------- Late-report email box (Sources panel) ---------- */
+
+.data-alertbox {
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.data-alertbox__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.data-alertbox__later {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
 /* ---------- Key / value pairs on Master data ---------- */
 
 .data-kv {

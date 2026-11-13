@@ -23,7 +23,7 @@ from app.auth.dependencies import get_current_user, require_mine_management, req
 from app.database import get_db
 from app.models.user import User
 from app.services import module_license_service, tenant_service
-from app.services.data import batch_service, health_service
+from app.services.data import batch_service, health_service, notification_service
 from app.services.data import datasets as ds_mod
 from app.services.data.common import error, utc_now
 from app.services.data.files import MAX_BYTES
@@ -71,6 +71,9 @@ class SourceUpdate(BaseModel):
     owner_user_id: Optional[int] = None
     expected: Optional[Literal["daily", "monthly", "none"]] = None
     note: Optional[str] = Field(default=None, max_length=300)
+    due_time: Optional[str] = Field(default=None, max_length=5)
+    due_day: Optional[int] = None
+    alert_enabled: Optional[bool] = None
 
 
 class IssueUpdate(BaseModel):
@@ -112,9 +115,28 @@ def sources(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_report_uploader),
 ):
-    today = health_service.site_today(utc_now())
+    now = utc_now()
     rows = health_service.ensure_sources(db, tenant, site_modules(tenant, db))
-    return [health_service.serialize_source(db, tenant, row, today) for row in rows]
+    return [health_service.serialize_source(db, tenant, row, now) for row in rows]
+
+
+@router.get("/people")
+def people(
+    tenant: dict = Depends(data_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_mine_management),
+):
+    """Who can own a source (Superintendents and above), for the owner picker."""
+    return notification_service.people(db, tenant)
+
+
+@router.get("/email-log")
+def email_log(
+    tenant: dict = Depends(data_tenant),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_mine_management),
+):
+    return notification_service.email_log(db, tenant)
 
 
 @router.patch("/sources/{source_id}")
@@ -126,7 +148,7 @@ def update_source(
     current_user: User = Depends(require_mine_management),
 ):
     row = health_service.update_source(db, tenant, source_id, data, current_user)
-    return health_service.serialize_source(db, tenant, row, health_service.site_today(utc_now()))
+    return health_service.serialize_source(db, tenant, row, utc_now())
 
 
 # ------------------------------------------------------------

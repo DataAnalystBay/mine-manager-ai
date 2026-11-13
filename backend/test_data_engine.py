@@ -18,9 +18,11 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base
 from app.models.company import CompanySettings
-from app.models.data_management import DataIssue, DataRecordVersion
+from app.models.auth_company import Company
+from app.models.data_management import DataEmailLog, DataIssue, DataRecordVersion
 from app.models.mine import MineSettings
-from app.services.data import batch_service, health_service
+from app.models.user import User
+from app.services.data import batch_service, health_service, notification_service
 from app.services.data.datasets import DATASETS
 
 NOW = datetime(2026, 11, 6, 4, 0, tzinfo=UTC)  # 11-06 12:00 Ulaanbaatar
@@ -28,6 +30,8 @@ TENANT_A = {"company_id": 1, "mine_id": 1, "mine_name": "Pit A", "company_name":
 TENANT_B = {"company_id": 2, "mine_id": 2, "mine_name": "Pit B", "company_name": "B"}
 CORE_ONLY = {"core": True, "fuel": False, "dispatch": False}
 TABLES = (
+    "public.companies",
+    "public.users",
     "company_settings",
     "mine_settings",
     "equipment",
@@ -37,6 +41,7 @@ TABLES = (
     "data_batches",
     "data_issues",
     "data_record_versions",
+    "data_email_log",
 )
 DAILY = {
     "production_daily": "ore_plan NUMERIC, ore_actual NUMERIC, waste_plan NUMERIC, waste_actual NUMERIC, product_coal NUMERIC",
@@ -275,7 +280,7 @@ class DataEngineTests(unittest.TestCase):
         shown = health_service.serialize_source(self.db, TENANT_A, production, today)
         self.assertEqual(shown["status"], "ok")  # October's report is in
         late = health_service.serialize_source(self.db, TENANT_A, production, date(2026, 12, 6))
-        self.assertEqual((late["status"], late["days_late"]), ("late", 31))  # November's is not
+        self.assertEqual((late["status"], late["days_late"]), ("late", 1))  # a day past November's due day (12.05)
 
     def test_sources_follow_the_modules_switched_on(self):
         self.publish(csv("03.11.2026,1000,950,4000,3900"))
@@ -307,6 +312,113 @@ class DataEngineTests(unittest.TestCase):
         self.assertIsNotNone(self.gold(1, tenant=TENANT_B))
         self.assertEqual(batch_service.list_batches(self.db, TENANT_A), [])
         self.assertEqual(health_service.history(self.db, TENANT_A), [])
+
+    # ---------------- v2: due times and the late-report email ----------------
+
+    def production_source(self):
+        return next(r for r in health_service.ensure_sources(self.db, TENANT_A, CORE_ONLY) if r.key == "core.production")
+
+    def make_owner(self, email="owner@example.test", user_id=7):
+        if self.db.get(Company, 1) is None:
+            self.db.add(Company(id=1, company_name="A", mine_name="Pit A", is_active=True))
+        self.db.add(User(id=user_id, company_id=1, full_name="Б.Ганзориг", email=email, hashed_password="x",
+                         role="Superintendent", is_active=True))
+        self.db.commit()
+        return user_id
+
+    def test_a_daily_report_is_late_only_after_its_due_time(self):
+        self.publish(csv("04.11.2026,1000,950,4000,3900"))
+        row = self.production_source()
+        before = datetime(2026, 11, 6, 1, 30, tzinfo=UTC)  # 09:30 Ulaanbaatar: 11.05's report is not due yet
+        after = datetime(2026, 11, 6, 2, 30, tzinfo=UTC)   # 10:30
+        self.assertEqual(health_service.serialize_source(self.db, TENANT_A, row, before)["status"], "ok")
+        shown = health_service.serialize_source(self.db, TENANT_A, row, after)
+        self.assertEqual((shown["status"], shown["days_late"], shown["late_period"]), ("late", 1, "2026-11-05"))
+        self.assertEqual((shown["due_time"], shown["due_day"], shown["alert_enabled"]), ("10:00", 5, True))
+        row.due_time = "11:00"
+        self.assertEqual(health_service.serialize_source(self.db, TENANT_A, row, after)["status"], "ok")
+
+    def test_a_monthly_report_is_late_after_its_due_day(self):
+        self.publish(csv("01.09.2026,1000,950,4000,3900", "01.10.2026,1000,950,4000,3900"))
+        row = self.production_source()
+        self.assertEqual(row.expected, "monthly")
+        early = health_service.serialize_source(self.db, TENANT_A, row, datetime(2026, 12, 4, 4, 0, tzinfo=UTC))
+        self.assertEqual(early["status"], "ok")  # November's report is due 12.05
+        late = health_service.serialize_source(self.db, TENANT_A, row, datetime(2026, 12, 12, 4, 0, tzinfo=UTC))
+        self.assertEqual((late["status"], late["days_late"], late["late_period"]), ("late", 7, "2026-11"))
+
+    def test_due_settings_are_checked(self):
+        row = self.production_source()
+
+        def change(**values):
+            return health_service.update_source(self.db, TENANT_A, row.id,
+                                                SimpleNamespace(model_dump=lambda exclude_unset=True: values), person())
+
+        for bad, code in (({"due_time": "25:00"}, "due_time_invalid"), ({"due_day": 30}, "due_day_invalid")):
+            with self.assertRaises(HTTPException) as caught:
+                change(**bad)
+            self.assertEqual(caught.exception.detail["code"], code)
+        saved = change(due_time="09:30", due_day=3, alert_enabled=False)
+        self.assertEqual((saved.due_time, saved.due_day, saved.alert_enabled), ("09:30", 3, False))
+
+    def test_a_late_report_emails_its_owner_once(self):
+        owner = self.make_owner()
+        self.publish(csv("04.11.2026,1000,950,4000,3900"))
+        row = self.production_source()
+        row.owner_user_id = owner
+        self.db.commit()
+        sent = []
+
+        def sender(to, subject, body, attachments):
+            sent.append((to, subject))
+
+        at = datetime(2026, 11, 6, 2, 30, tzinfo=UTC)
+        first = notification_service.run_tenant(self.db, TENANT_A, at, sender=sender, modules=CORE_ONLY)
+        self.assertEqual([(r["source"], r["period"], r["status"]) for r in first], [("core.production", "2026-11-05", "sent")])
+        self.assertEqual(sent[0][0], ["owner@example.test"])
+        self.assertIn("11.05", sent[0][1])
+        # Every minute after: nothing more for the same late report, even a day later.
+        self.assertEqual(notification_service.run_tenant(self.db, TENANT_A, at + timedelta(minutes=1), sender=sender, modules=CORE_ONLY), [])
+        self.assertEqual(notification_service.run_tenant(self.db, TENANT_A, at + timedelta(days=1), sender=sender, modules=CORE_ONLY), [])
+        # 11.05 arrives; then 11.06 is late: that is a new report, so a new email.
+        self.publish(csv("05.11.2026,1000,950,4000,3900"))
+        later = notification_service.run_tenant(self.db, TENANT_A, at + timedelta(days=2), sender=sender, modules=CORE_ONLY)
+        self.assertEqual([r["period"] for r in later], ["2026-11-06"])
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(self.db.query(DataEmailLog).filter_by(status="sent").count(), 2)
+
+    def test_no_email_without_an_owner_who_has_one(self):
+        self.publish(csv("04.11.2026,1000,950,4000,3900"))
+        at = datetime(2026, 11, 6, 2, 30, tzinfo=UTC)
+        sent = []
+        sender = lambda to, subject, body, attachments: sent.append(to)  # noqa: E731
+        self.assertEqual(notification_service.run_tenant(self.db, TENANT_A, at, sender=sender, modules=CORE_ONLY), [])
+        row = self.production_source()
+        row.owner_user_id = self.make_owner(email="")
+        self.db.commit()
+        skipped = notification_service.run_tenant(self.db, TENANT_A, at, sender=sender, modules=CORE_ONLY)
+        self.assertEqual([(r["status"], r["recipients"]) for r in skipped], [("skipped", 0)])
+        self.assertEqual(notification_service.run_tenant(self.db, TENANT_A, at, sender=sender, modules=CORE_ONLY), [])
+        self.assertEqual(sent, [])
+
+    def test_a_dry_run_or_a_switched_off_email_sends_nothing(self):
+        owner = self.make_owner()
+        self.publish(csv("04.11.2026,1000,950,4000,3900"))
+        row = self.production_source()
+        row.owner_user_id = owner
+        self.db.commit()
+        at = datetime(2026, 11, 6, 2, 30, tzinfo=UTC)
+        sent = []
+        sender = lambda to, subject, body, attachments: sent.append(to)  # noqa: E731
+        dry = notification_service.run_tenant(self.db, TENANT_A, at, sender=sender, modules=CORE_ONLY, dry_run=True)
+        self.assertEqual([r["status"] for r in dry], ["dry_run"])
+        self.assertEqual((sent, self.db.query(DataEmailLog).count()), ([], 0))
+        row = self.production_source()
+        row.alert_enabled = False
+        self.db.commit()
+        self.assertEqual(notification_service.run_tenant(self.db, TENANT_A, at, sender=sender, modules=CORE_ONLY), [])
+        self.assertEqual(sent, [])
+        self.assertEqual(notification_service.data_tenants(self.db), [{"company_id": 1, "mine_id": 1}])
 
 
 if __name__ == "__main__":
