@@ -17,7 +17,7 @@ import {
   getPredictionSummary,
 } from "../../api/predictionsApi";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { useConfig } from "../../context/ConfigContext";
 import { dashboardCache } from "../../services/dashboardCache";
 import ExecutiveForecastRiskStrip from "./ExecutiveForecastRiskStrip";

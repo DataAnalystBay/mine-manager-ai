@@ -25,7 +25,7 @@ import {
 
 import {
   useLanguage,
-} from "../context/LanguageContext";
+} from "../context/useLanguage";
 
 
 const ABOVE_PLAN_COLOR = "#16a34a";

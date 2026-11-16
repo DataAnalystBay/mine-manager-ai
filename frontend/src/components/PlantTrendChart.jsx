@@ -23,7 +23,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 
 
 const ABOVE_TARGET_COLOR = "#16a34a";

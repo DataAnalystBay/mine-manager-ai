@@ -1,6 +1,5 @@
 import {
-  createContext,
-  useContext,
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -14,8 +13,9 @@ import {
   translations,
 } from "../i18n/translations";
 
-const LanguageContext =
-  createContext(null);
+import {
+  LanguageContext,
+} from "./useLanguage";
 
 const STORAGE_KEY =
   "mma_language";
@@ -79,66 +79,44 @@ export function LanguageProvider({
     loading: configLoading,
   } = useConfig();
 
+  /* ============================================================
+     The person's own choice wins; until they make one, the
+     company's configured language applies, then English.
+     ============================================================ */
+
   const [
-    language,
-    setLanguageState,
+    chosenLanguage,
+    setChosenLanguage,
   ] = useState(() => {
     const saved =
       localStorage.getItem(
         STORAGE_KEY
       );
 
-    if (saved) {
-      return normalizeLanguage(
-        saved
-      );
-    }
-
-    return "EN";
+    return saved
+      ? normalizeLanguage(saved)
+      : null;
   });
 
-
-  /* ============================================================
-     Apply configured company language when the user has not
-     already selected a personal language preference.
-     ============================================================ */
-
-  useEffect(() => {
-    if (configLoading) {
-      return;
-    }
-
-    const saved =
-      localStorage.getItem(
-        STORAGE_KEY
-      );
-
-    if (
-      !saved &&
-      company?.language
-    ) {
-      setLanguageState(
-        normalizeLanguage(
+  const companyLanguage =
+    !configLoading &&
+    company?.language
+      ? normalizeLanguage(
           company.language
         )
-      );
-    }
-  }, [
-    company?.language,
-    configLoading,
-  ]);
+      : null;
+
+  const language =
+    chosenLanguage ||
+    companyLanguage ||
+    "EN";
 
 
   /* ============================================================
-     Persist language and update document locale
+     Update document locale
      ============================================================ */
 
   useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      language
-    );
-
     document.documentElement.lang =
       language === "MN"
         ? "mn"
@@ -152,33 +130,38 @@ export function LanguageProvider({
      Public language controls
      ============================================================ */
 
-  const setLanguage = (
-    value
-  ) => {
-    setLanguageState(
-      normalizeLanguage(
-        value
-      )
-    );
-  };
+  // Only an explicit choice is saved, so the company language keeps
+  // applying until someone picks one.
+  const setLanguage = useCallback(
+    (value) => {
+      const next =
+        normalizeLanguage(value);
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        next
+      );
+      setChosenLanguage(next);
+    },
+    []
+  );
 
 
   const toggleLanguage =
-    () => {
-      setLanguageState(
-        (current) =>
-          current === "EN"
-            ? "MN"
-            : "EN"
+    useCallback(() => {
+      setLanguage(
+        language === "EN"
+          ? "MN"
+          : "EN"
       );
-    };
+    }, [language, setLanguage]);
 
 
   /* ============================================================
      Translation function
      ============================================================ */
 
-  const t = (
+  const t = useCallback((
     key
   ) => {
     const selected =
@@ -210,7 +193,7 @@ export function LanguageProvider({
     }
 
     return key;
-  };
+  }, [language]);
 
 
   const value =
@@ -225,6 +208,9 @@ export function LanguageProvider({
       }),
       [
         language,
+        setLanguage,
+        toggleLanguage,
+        t,
       ]
     );
 
@@ -236,20 +222,4 @@ export function LanguageProvider({
       {children}
     </LanguageContext.Provider>
   );
-}
-
-
-export function useLanguage() {
-  const context =
-    useContext(
-      LanguageContext
-    );
-
-  if (!context) {
-    throw new Error(
-      "useLanguage must be used inside LanguageProvider"
-    );
-  }
-
-  return context;
 }

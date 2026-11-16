@@ -29,7 +29,7 @@ function HealthTrendChart({ data = [] }) {
     <Card sx={{ borderRadius: 4, height: "100%" }}>
       <CardContent>
         <Box sx={{ mb: 2 }}>
-          <Typography variant="h6" fontWeight={700}>
+          <Typography sx={{ fontWeight: 700 }} variant="h6">
             Mine Health Trend
           </Typography>
 

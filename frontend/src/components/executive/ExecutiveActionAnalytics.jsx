@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 
 import {
   Alert,
@@ -25,7 +25,7 @@ import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
 import CategoryRoundedIcon from "@mui/icons-material/CategoryRounded";
 
 import useExecutiveActionAnalytics from "../../hooks/useExecutiveActionAnalytics";
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 import {
   translateDynamicExecutiveActionAnalyticsLabel,
@@ -1099,30 +1099,24 @@ function ExecutiveActionAnalytics({
       [analytics]
     );
 
-  const actionsByPriority =
-    normalizedAnalytics
-      .actions_by_priority || {};
-
-  const actionsByStatus =
-    normalizedAnalytics
-      .actions_by_status || {};
-
   const priorityDistribution =
     useMemo(
       () =>
         normalizeDistribution(
-          actionsByPriority
+          normalizedAnalytics
+            .actions_by_priority || {}
         ),
-      [actionsByPriority]
+      [normalizedAnalytics]
     );
 
   const statusDistribution =
     useMemo(
       () =>
         normalizeDistribution(
-          actionsByStatus
+          normalizedAnalytics
+            .actions_by_status || {}
         ),
-      [actionsByStatus]
+      [normalizedAnalytics]
     );
 
   const topOwners = useMemo(
@@ -1144,6 +1138,10 @@ function ExecutiveActionAnalytics({
       normalizedAnalytics.top_kpis,
     ]
   );
+
+  const actionsByStatus =
+    normalizedAnalytics
+      .actions_by_status || {};
 
   const openActions =
     toNumber(

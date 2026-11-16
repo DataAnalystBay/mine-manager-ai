@@ -12,7 +12,7 @@ import FleetTrendChart from "../components/FleetTrendChart";
 import ExecutiveActionDialog from "../components/executive/ExecutiveActionDialog";
 import { getFleetTrend, getTodayFleet } from "../api/fleetApi";
 import { createExecutiveAction, getExecutiveActions } from "../api/executiveActionsApi";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import useAuth from "../hooks/useAuth";
 import { formatDisplayDate } from "../utils/displayDateTime";
 import { useConfig } from "../context/ConfigContext";
@@ -485,7 +485,7 @@ function Fleet() {
 
 
   if (loading) return (
-    <Box className="plant-loading"><Stack spacing={2} alignItems="center">
+    <Box className="plant-loading"><Stack sx={{ alignItems: "center" }} spacing={2}>
       <CircularProgress /><Typography>{t("fleet.loadingFleetIntelligence")}</Typography>
     </Stack></Box>
   );
@@ -551,7 +551,7 @@ function Fleet() {
           <Typography component="h1" className="plant-page-title">{t("fleet.title")}</Typography>
           <Typography className="plant-page-context">{displayMineName}</Typography>
         </Box>
-        <Stack direction="row" spacing={1} alignItems="center" className="plant-header-controls">
+        <Stack sx={{ alignItems: "center" }} direction="row" spacing={1} className="plant-header-controls">
           <button type="button" className="plant-back-button" onClick={() => navigate("/app")} aria-label={t("fleet.backToDashboard")}><FiArrowLeft /><span>{t("fleet.backToDashboard")}</span></button>
           <Box className="plant-reporting-date"><FiCalendar /><Box><span className="plant-reporting-date-label">{t("fleet.reportingDate")}</span><strong>{reportingDate(today?.report_date, language, t)}</strong></Box></Box>
           <button type="button" className="plant-refresh-button" onClick={refresh} title={t("fleet.refreshFleet")} aria-label={t("fleet.refreshFleet")}><FiRefreshCw /></button>

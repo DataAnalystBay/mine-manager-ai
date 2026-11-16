@@ -50,11 +50,8 @@ function PageHeader({
           </Typography>
         )}
 
-        <Stack
+        <Stack sx={{ alignItems: "center", flexWrap: "wrap", gap: 1.5 }}
           direction="row"
-          alignItems="center"
-          flexWrap="wrap"
-          gap={1.5}
         >
           <Typography
             component="h1"

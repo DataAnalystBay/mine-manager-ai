@@ -18,7 +18,7 @@ import {
 } from "@mui/material";
 
 import TimelineIcon from "@mui/icons-material/Timeline";
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 
 function formatNumber(
@@ -114,9 +114,8 @@ function CustomTooltip({
               gap: 2,
             }}
           >
-            <Stack
+            <Stack sx={{ alignItems: "center" }}
               direction="row"
-              alignItems="center"
               spacing={0.8}
             >
               <Box
@@ -247,22 +246,19 @@ export default function SystemHealthTrendChart({
           "0 10px 28px rgba(15, 23, 42, 0.06)",
       }}
     >
-      <Stack
+      <Stack sx={{ alignItems: {
+          xs: "stretch",
+          md: "flex-start",
+        }, justifyContent: "space-between" }}
         direction={{
           xs: "column",
           md: "row",
         }}
-        alignItems={{
-          xs: "stretch",
-          md: "flex-start",
-        }}
-        justifyContent="space-between"
         spacing={2}
       >
         <Box>
-          <Stack
+          <Stack sx={{ alignItems: "center" }}
             direction="row"
-            alignItems="center"
             spacing={1}
           >
             <Box

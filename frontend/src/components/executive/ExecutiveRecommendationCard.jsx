@@ -26,7 +26,7 @@ import {
   updateExecutiveActionStatus,
 } from "../../api/executiveActionsApi";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 import "./ExecutiveRecommendationCard.css";
 

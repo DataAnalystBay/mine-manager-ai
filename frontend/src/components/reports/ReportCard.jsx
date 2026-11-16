@@ -13,7 +13,7 @@ import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import PictureAsPdfRoundedIcon from "@mui/icons-material/PictureAsPdfRounded";
 import SlideshowRoundedIcon from "@mui/icons-material/SlideshowRounded";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 function getFormatTheme(format = "PDF") {
   const normalizedFormat = String(format).toUpperCase();

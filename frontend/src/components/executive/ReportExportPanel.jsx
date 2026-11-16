@@ -27,7 +27,7 @@ function ReportExportPanel() {
   return (
     <Card sx={{ borderRadius: 4, mb: 4 }}>
       <CardContent sx={{ p: 3 }}>
-        <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>
+        <Typography variant="h6" sx={{ fontWeight: 800, mb: 1 }}>
           Executive Report Export
         </Typography>
 
@@ -37,7 +37,7 @@ function ReportExportPanel() {
 
         <Grid container spacing={2}>
           {reports.map((report) => (
-            <Grid item xs={12} sm={6} md={3} key={report.title}>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }} key={report.title}>
               <Box
                 sx={{
                   p: 2,
@@ -48,7 +48,7 @@ function ReportExportPanel() {
               >
                 <Box sx={{ mb: 1 }}>{report.icon}</Box>
 
-                <Typography fontWeight={700} sx={{ mb: 2 }}>
+                <Typography sx={{ fontWeight: 700, mb: 2 }}>
                   {report.title}
                 </Typography>
 

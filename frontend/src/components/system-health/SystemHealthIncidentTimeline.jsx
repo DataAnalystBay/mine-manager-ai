@@ -12,7 +12,7 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ErrorIcon from "@mui/icons-material/Error";
 import HistoryIcon from "@mui/icons-material/History";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { formatDisplayDateTime } from "../../utils/displayDateTime";
 
 
@@ -199,10 +199,8 @@ function IncidentItem({
           pb: isLast ? 0 : 2.5,
         }}
       >
-        <Stack
+        <Stack sx={{ alignItems: "flex-start", justifyContent: "space-between" }}
           direction="row"
-          alignItems="flex-start"
-          justifyContent="space-between"
           spacing={1.5}
         >
           <Box
@@ -316,16 +314,13 @@ export default function SystemHealthIncidentTimeline({
           "0 10px 28px rgba(15, 23, 42, 0.06)",
       }}
     >
-      <Stack
+      <Stack sx={{ alignItems: "flex-start", justifyContent: "space-between" }}
         direction="row"
-        alignItems="flex-start"
-        justifyContent="space-between"
         spacing={2}
       >
         <Box>
-          <Stack
+          <Stack sx={{ alignItems: "center" }}
             direction="row"
-            alignItems="center"
             spacing={1}
           >
             <Box

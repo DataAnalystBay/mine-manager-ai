@@ -3,7 +3,7 @@ import { Box } from "@mui/material";
 import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
 
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import { useDispatchTheme } from "../pages/dispatch/theme/dispatchTheme";
 
 /*

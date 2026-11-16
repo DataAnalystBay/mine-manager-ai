@@ -56,7 +56,7 @@ export async function getPredictionSummary(
       error?.message ||
       "Unable to load Predictive Intelligence.";
 
-    throw new Error(detail);
+    throw new Error(detail, { cause: error });
   }
 }
 

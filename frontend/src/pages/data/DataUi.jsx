@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 
 import { useConfig } from "../../context/ConfigContext";
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { resolveCompanyDisplayName, resolveMineDisplayName } from "../../utils/customerIdentity";
 import { Chip, MessageBar } from "../dispatch/components/ui";
 import { useDispatchTheme } from "../dispatch/theme/dispatchTheme";

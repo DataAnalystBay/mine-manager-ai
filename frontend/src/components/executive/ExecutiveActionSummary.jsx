@@ -8,7 +8,7 @@ import {
 
 import {
   useLanguage,
-} from "../../context/LanguageContext";
+} from "../../context/useLanguage";
 
 
 const SUMMARY_CARDS = [

@@ -240,7 +240,7 @@ function RiskHeatMap({
         {normalizedRisks.length > 0 ? (
           <Grid container spacing={2}>
             {normalizedRisks.map((risk) => (
-              <Grid item xs={12} sm={6} md={4} key={risk.id}>
+              <Grid size={{ xs: 12, sm: 6, md: 4 }} key={risk.id}>
                 <Box
                   sx={{
                     height: "100%",

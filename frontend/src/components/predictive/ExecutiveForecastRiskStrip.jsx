@@ -5,7 +5,7 @@ import {
   FiShield,
 } from "react-icons/fi";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { translateDynamicKpiName } from "../../i18n/dynamicTranslations";
 
 import "./ExecutiveForecastRiskStrip.css";

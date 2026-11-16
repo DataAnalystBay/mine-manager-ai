@@ -8,7 +8,7 @@ import {
 } from "react-icons/fa";
 
 import { getDeploymentReadiness } from "../api/deploymentReadinessApi";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import { formatDisplayDateTime } from "../utils/displayDateTime";
 import "./SecurityConfiguration.css";
 
@@ -54,33 +54,42 @@ const SecurityConfiguration = () => {
   const [error, setError] = useState("");
 
 
-  const loadReadinessReport = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-
-    setError("");
-
-    try {
-      const data = await getDeploymentReadiness();
-      setReport(data);
-    } catch (requestError) {
-      setError(
-        requestError?.message ||
-          t("securityConfiguration.loadError"),
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [t]);
+  // Fetch only: every state change happens after the response, so the
+  // first load can run from an effect. Buttons go through reload() below.
+  const loadReadinessReport = useCallback(
+    () =>
+      getDeploymentReadiness()
+        .then((data) => {
+          setReport(data);
+          setError("");
+        })
+        .catch((requestError) => {
+          setError(
+            requestError?.message ||
+              t("securityConfiguration.loadError"),
+          );
+        })
+        .finally(() => {
+          setLoading(false);
+          setRefreshing(false);
+        }),
+    [t],
+  );
 
 
   useEffect(() => {
     loadReadinessReport();
   }, [loadReadinessReport]);
+
+  const reload = (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setError("");
+    loadReadinessReport();
+  };
 
 
   const categories = useMemo(() => {
@@ -116,7 +125,7 @@ const SecurityConfiguration = () => {
           <button
             type="button"
             className="security-primary-button"
-            onClick={() => loadReadinessReport()}
+            onClick={() => reload()}
           >
             {t("securityConfiguration.tryAgain")}
           </button>
@@ -149,7 +158,7 @@ const SecurityConfiguration = () => {
         <button
           type="button"
           className="security-refresh-button"
-          onClick={() => loadReadinessReport(true)}
+          onClick={() => reload(true)}
           disabled={refreshing}
         >
           <FaSyncAlt className={refreshing ? "is-spinning" : ""} />

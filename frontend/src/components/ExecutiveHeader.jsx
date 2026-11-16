@@ -15,7 +15,7 @@ function ExecutiveHeader({ mineHealthScore, status, lastUpdated }) {
         }}
       >
         <Box>
-          <Typography variant="h4" fontWeight="bold">
+          <Typography sx={{ fontWeight: "bold" }} variant="h4">
             Executive Dashboard
           </Typography>
           <Typography color="text.secondary">
@@ -38,7 +38,7 @@ function ExecutiveHeader({ mineHealthScore, status, lastUpdated }) {
             <Typography variant="caption" color="text.secondary">
               Mine Health
             </Typography>
-            <Typography color="#16a34a" fontWeight="bold">
+            <Typography sx={{ fontWeight: "bold" }} color="#16a34a">
               {mineHealthScore}%
             </Typography>
           </Box>
@@ -59,7 +59,7 @@ function ExecutiveHeader({ mineHealthScore, status, lastUpdated }) {
             <Typography variant="caption" color="text.secondary">
               Last Refresh
             </Typography>
-            <Typography fontWeight="bold">
+            <Typography sx={{ fontWeight: "bold" }}>
               {lastUpdated || "Loading..."}
             </Typography>
           </Box>

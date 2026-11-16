@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -28,7 +29,7 @@ import HistoryIcon from "@mui/icons-material/History";
 
 import { getAuditLogs } from "../api/auditLogApi";
 import AuditFilterBar from "../components/audit/AuditFilterBar";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import { formatDisplayDateTime } from "../utils/displayDateTime";
 
 import "./AuditTrail.css";
@@ -168,8 +169,9 @@ function AuditTrail() {
   const [debouncedSearch, setDebouncedSearch] =
     useState("");
 
-  const [loading, setLoading] =
-    useState(true);
+  // The filters the shown rows belong to; loading until they match.
+  const [loadedFilters, setLoadedFilters] =
+    useState(null);
 
   const [error, setError] =
     useState("");
@@ -218,14 +220,19 @@ function AuditTrail() {
   );
 
 
-  const loadAuditLogs = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loading = loadedFilters !== apiFilters;
+  const latestFilters = useRef(null);
 
-    try {
-      const response = await getAuditLogs(
-        apiFilters
-      );
+  // Fetch only: state changes happen after the response (and only for the
+  // latest filters, so a slow older answer never replaces a newer one).
+  const loadAuditLogs = useCallback(() => {
+    const requested = apiFilters;
+    latestFilters.current = requested;
+
+    return getAuditLogs(requested).then((response) => {
+      if (latestFilters.current !== requested) return;
+
+      setError("");
 
       setItems(
         Array.isArray(response?.items)
@@ -250,7 +257,9 @@ function AuditTrail() {
         todayLogs:
           Number(response?.today_logs) || 0,
       });
-    } catch (requestError) {
+    }).catch((requestError) => {
+      if (latestFilters.current !== requested) return;
+
       setItems([]);
       setTotal(0);
       setSummary(INITIAL_SUMMARY);
@@ -260,15 +269,23 @@ function AuditTrail() {
           requestError?.message ||
           t("auditTrail.loadError")
       );
-    } finally {
-      setLoading(false);
-    }
+    }).finally(() => {
+      if (latestFilters.current === requested) {
+        setLoadedFilters(requested);
+      }
+    });
   }, [apiFilters, t]);
 
 
   useEffect(() => {
     loadAuditLogs();
   }, [loadAuditLogs]);
+
+  const reload = () => {
+    setLoadedFilters(null);
+    setError("");
+    loadAuditLogs();
+  };
 
 
   const handleFilterChange = (
@@ -313,23 +330,20 @@ function AuditTrail() {
 
   return (
     <Box className="audit-trail-page">
-      <Stack
+      <Stack sx={{ justifyContent: "space-between", alignItems: {
+          xs: "flex-start",
+          md: "center",
+        } }}
         direction={{
           xs: "column",
           md: "row",
-        }}
-        justifyContent="space-between"
-        alignItems={{
-          xs: "flex-start",
-          md: "center",
         }}
         spacing={2}
         className="audit-trail-header"
       >
         <Box>
-          <Stack
+          <Stack sx={{ alignItems: "center" }}
             direction="row"
-            alignItems="center"
             spacing={1.25}
           >
             <Box className="audit-trail-title-icon">
@@ -356,7 +370,7 @@ function AuditTrail() {
         <Button
           variant="outlined"
           startIcon={<RefreshIcon />}
-          onClick={loadAuditLogs}
+          onClick={reload}
           disabled={loading}
         >
           {t("common.refresh")}

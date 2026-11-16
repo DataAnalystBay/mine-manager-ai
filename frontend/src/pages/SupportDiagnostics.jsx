@@ -30,7 +30,7 @@ import {
   downloadSupportDiagnostics,
   getSupportDiagnostics,
 } from "../api/supportDiagnosticsApi";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import { formatDisplayDateTime } from "../utils/displayDateTime";
 
 import "./SupportDiagnostics.css";
@@ -158,10 +158,9 @@ function DiagnosticsSection({
       className="support-section-card"
     >
       <Box className="support-section-header">
-        <Stack
+        <Stack sx={{ alignItems: "center" }}
           direction="row"
           spacing={1.5}
-          alignItems="center"
         >
           <Box className="support-section-icon">
             {icon}
@@ -215,27 +214,34 @@ function SupportDiagnostics() {
   const [downloadMessage, setDownloadMessage] =
     useState("");
 
-  const loadDiagnostics = useCallback(async () => {
+  // Fetch only: state changes happen after the response, so the first load
+  // can run from an effect. The refresh button goes through reload().
+  const loadDiagnostics = useCallback(
+    () =>
+      getSupportDiagnostics()
+        .then((result) => {
+          setDiagnostics(result);
+          setError("");
+        })
+        .catch((requestError) => {
+          setDiagnostics(null);
+          setError(
+            requestError?.message ||
+              t("supportDiagnostics.loadError"),
+          );
+        })
+        .finally(() => {
+          setLoading(false);
+        }),
+    [t],
+  );
+
+  const reload = () => {
     setLoading(true);
     setError("");
     setDownloadMessage("");
-
-    try {
-      const result =
-        await getSupportDiagnostics();
-
-      setDiagnostics(result);
-    } catch (requestError) {
-      setDiagnostics(null);
-
-      setError(
-        requestError?.message ||
-          t("supportDiagnostics.loadError"),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+    loadDiagnostics();
+  };
 
   useEffect(() => {
     loadDiagnostics();
@@ -317,10 +323,9 @@ function SupportDiagnostics() {
     <Box className="support-diagnostics-page">
       <Box className="support-page-header">
         <Box>
-          <Stack
+          <Stack sx={{ alignItems: "center" }}
             direction="row"
             spacing={1.25}
-            alignItems="center"
           >
             <Box className="support-page-title-icon">
               <SupportAgentIcon />
@@ -350,7 +355,7 @@ function SupportDiagnostics() {
           <Button
             variant="outlined"
             startIcon={<RefreshIcon />}
-            onClick={loadDiagnostics}
+            onClick={reload}
           >
             {t("common.refresh")}
           </Button>
@@ -610,9 +615,8 @@ function SupportDiagnostics() {
           />
 
           <Box className="support-progress-block">
-            <Stack
+            <Stack sx={{ justifyContent: "space-between" }}
               direction="row"
-              justifyContent="space-between"
             >
               <Typography>
                 Free space

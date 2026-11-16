@@ -10,7 +10,7 @@ function ExecutiveHeader({ selectedMine = "Oyu Tolgoi Surface" }) {
 
   return (
     <Box sx={{ mb: 4 }}>
-      <Typography variant="h4" fontWeight={800}>
+      <Typography sx={{ fontWeight: 800 }} variant="h4">
         Executive Command Center
       </Typography>
 

@@ -19,7 +19,7 @@ import {
 
 import {
   useLanguage,
-} from "../../context/LanguageContext";
+} from "../../context/useLanguage";
 import { useConfig } from "../../context/ConfigContext";
 import { dashboardCache } from "../../services/dashboardCache";
 

@@ -44,7 +44,7 @@ import {
   createExecutiveAction,
   getExecutiveActions,
 } from "../api/executiveActionsApi";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import useAuth from "../hooks/useAuth";
 import { formatDisplayDate } from "../utils/displayDateTime";
 import { useConfig } from "../context/ConfigContext";
@@ -826,9 +826,9 @@ function Plant() {
   if (loading) {
     return (
       <Box className="plant-loading">
-        <Stack spacing={2} alignItems="center">
+        <Stack sx={{ alignItems: "center" }} spacing={2}>
           <CircularProgress />
-          <Typography color="text.secondary" fontWeight={700}>
+          <Typography sx={{ fontWeight: 700 }} color="text.secondary">
             {t("plant.loadingPlantIntelligence")}
           </Typography>
         </Stack>
@@ -849,7 +849,7 @@ function Plant() {
           </Typography>
         </Box>
 
-        <Stack direction="row" spacing={1} alignItems="center" className="plant-header-controls">
+        <Stack sx={{ alignItems: "center" }} direction="row" spacing={1} className="plant-header-controls">
           <button
             type="button"
             className="plant-back-button"
@@ -998,7 +998,7 @@ function Plant() {
               {trendLoading ? (
                 <Box className="plant-trend-loading">
                   <CircularProgress size={28} />
-                  <Typography color="text.secondary" fontWeight={700}>
+                  <Typography sx={{ fontWeight: 700 }} color="text.secondary">
                     {t("plant.loadingHistory")}
                   </Typography>
                 </Box>

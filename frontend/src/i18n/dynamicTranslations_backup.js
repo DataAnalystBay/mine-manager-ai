@@ -32,17 +32,6 @@ function isMongolian(t) {
 }
  
  
-function formatNumber(value) {
-  const numericValue = Number(value);
- 
-  if (!Number.isFinite(numericValue)) {
-    return value;
-  }
- 
-  return numericValue.toLocaleString("en-US", {
-    maximumFractionDigits: 1,
-  });
-}
  
  
 /* ======================================================

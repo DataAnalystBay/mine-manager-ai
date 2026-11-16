@@ -134,7 +134,8 @@ getTodayProduction() {
           "Unable to load today's "
           + "production data."
         )
-      )
+      ),
+      { cause: error }
     );
   }
 }
@@ -179,7 +180,8 @@ getProductionTrend(
           "Unable to load "
           + "production trend."
         )
-      )
+      ),
+      { cause: error }
     );
   }
 }

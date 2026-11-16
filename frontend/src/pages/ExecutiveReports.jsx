@@ -24,7 +24,7 @@ import ReportCard from "../components/reports/ReportCard";
 import ExportCard from "../components/reports/ExportCard";
 import ReportHistoryTable from "../components/reports/ReportHistoryTable";
 
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 
 /* ============================================================
    Authenticated Report Download Client

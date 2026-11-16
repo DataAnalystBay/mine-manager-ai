@@ -31,7 +31,7 @@ import { createExecutiveAction, getExecutiveActions } from "../api/executiveActi
 import { getSafetyTrend, getTodaySafety } from "../api/safetyApi";
 import SafetyTrendChart from "../components/SafetyTrendChart";
 import ExecutiveActionDialog from "../components/executive/ExecutiveActionDialog";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import useAuth from "../hooks/useAuth";
 import { formatDisplayDate } from "../utils/displayDateTime";
 import { canCreateExecutiveAction, createManualExecutiveActionKey } from "../utils/executiveActionUi";
@@ -547,7 +547,7 @@ function Safety() {
   if (loading) {
     return (
       <Box className="plant-loading">
-        <Stack alignItems="center" spacing={1.5}>
+        <Stack sx={{ alignItems: "center" }} spacing={1.5}>
           <CircularProgress size={32} />
           <Typography sx={{ color: "#64748b", fontSize: 11, fontWeight: 600 }}>
             {t("safety.loadingPerformance")}
@@ -569,7 +569,7 @@ function Safety() {
           </Typography>
           <Typography className="plant-page-context">{t("safety.pageDescription")}</Typography>
         </Box>
-        <Stack direction="row" spacing={1} alignItems="center" className="plant-header-controls">
+        <Stack sx={{ alignItems: "center" }} direction="row" spacing={1} className="plant-header-controls">
           <button
             type="button"
             className="plant-back-button"

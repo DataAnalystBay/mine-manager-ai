@@ -53,7 +53,7 @@ import {
 } from "../api/executiveActionsApi";
 
 import { useConfig } from "../context/ConfigContext";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import { resolveCompanyDisplayName } from "../utils/customerIdentity";
 import useAuth from "../hooks/useAuth";
 

@@ -12,7 +12,7 @@ import {
 
 import DeleteIcon from "@mui/icons-material/Delete";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 import {
   translateDynamicExecutiveActionTitle,
