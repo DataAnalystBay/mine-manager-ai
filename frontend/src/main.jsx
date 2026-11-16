@@ -19,10 +19,17 @@ import {
 
 
 // Offline app shell for the Fuel phone screens (production builds only;
-// the dev server reloads modules itself).
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+// the dev server reloads modules itself). Only the app (/app/...) gets the
+// worker: public website visitors never install it.
+const APP_SCOPE = "/app/";
+
+if (
+  import.meta.env.PROD &&
+  "serviceWorker" in navigator &&
+  window.location.pathname.startsWith(APP_SCOPE)
+) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/fuel-sw.js").catch(() => undefined);
+    navigator.serviceWorker.register("/fuel-sw.js", { scope: APP_SCOPE }).catch(() => undefined);
     // Files loaded before the worker took over would otherwise not be stored.
     navigator.serviceWorker.ready.then((registration) => {
       registration.active?.postMessage({

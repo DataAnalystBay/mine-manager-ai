@@ -380,3 +380,11 @@ test("Load Checkers are kept out of Fuel, Fuel Attendants out of Dispatch", asyn
   }
   assert.match(app, /<FuelAccess>\s*<PhoneLayout \/>\s*<\/FuelAccess>/);
 });
+
+test("the offline worker is only for the app, never the public website", async () => {
+  const main = await read("../src/main.jsx");
+  assert.match(main, /const APP_SCOPE = "\/app\/";/);
+  assert.match(main, /window\.location\.pathname\.startsWith\(APP_SCOPE\)/);
+  assert.match(main, /register\("\/fuel-sw\.js", \{ scope: APP_SCOPE \}\)/);
+  assert.doesNotMatch(main, /register\("\/fuel-sw\.js"\)/);
+});
