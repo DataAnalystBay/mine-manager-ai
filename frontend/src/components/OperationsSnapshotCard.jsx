@@ -28,7 +28,7 @@ function OperationsSnapshotCard({ analytics }) {
   return (
     <Card sx={{ borderRadius: 4, height: "100%" }}>
       <CardContent>
-        <Typography variant="h6" fontWeight="bold" mb={2}>
+        <Typography sx={{ fontWeight: "bold", mb: 2 }} variant="h6">
           Operations Snapshot
         </Typography>
 

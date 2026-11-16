@@ -11,7 +11,7 @@ import {
 
 import { exportExecutiveKpiPdf } from "../../api/executivePdfApi";
 import { useConfig } from "../../context/ConfigContext";
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { translateDynamicKpiName } from "../../i18n/dynamicTranslations";
 import {
   resolveCompanyDisplayName,

@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from sqlalchemy import create_engine, event, text
@@ -293,6 +294,24 @@ class DataEngineTests(unittest.TestCase):
         overview = health_service.overview(self.db, TENANT_A, CORE_ONLY, date(2026, 11, 1), NOW)
         self.assertEqual(len(overview["quality"]), 4)
         self.assertIsNone(overview["fuel"])
+
+    def test_sources_made_by_a_simultaneous_request_are_used(self):
+        # The first visit opens several requests at once. Here another one
+        # made the sources after this one looked: no error, the same rows.
+        made = health_service.ensure_sources(self.db, TENANT_A, CORE_ONLY)
+        real_query, calls = self.db.query, []
+
+        def query(*args, **kwargs):
+            calls.append(args)
+            if len(calls) == 1:  # this request's first look, before the other one committed
+                return SimpleNamespace(filter_by=lambda **_kw: SimpleNamespace(all=lambda: []))
+            return real_query(*args, **kwargs)
+
+        with patch.object(self.db, "query", side_effect=query):
+            rows = health_service.ensure_sources(self.db, TENANT_A, CORE_ONLY)
+        self.assertEqual([r.key for r in rows], ["core.production", "core.fleet", "core.plant", "core.safety"])
+        self.assertEqual([r.id for r in rows], [r.id for r in made])
+        self.assertGreater(len(calls), 1)  # it looked again after losing the race
 
     def test_fuel_and_dispatch_sources_appear_when_licensed(self):
         rows = health_service.ensure_sources(self.db, TENANT_A, {"core": False, "fuel": True, "dispatch": True})

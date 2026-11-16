@@ -33,7 +33,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 
 import { getSystemHealth } from "../api/systemHealthApi";
 import { useConfig } from "../context/ConfigContext";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import {
   formatDisplayDateTime,
   formatDisplayTime,
@@ -669,10 +669,8 @@ function HealthKpiCard({
     >
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
         spacing={2}
-        sx={{ width: "100%" }}
+        sx={{ alignItems: "center", justifyContent: "space-between", width: "100%" }}
       >
         <Box
           sx={{
@@ -789,10 +787,8 @@ function ServiceCard({
         },
       }}
     >
-      <Stack
+      <Stack sx={{ alignItems: "center", justifyContent: "space-between" }}
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
         spacing={2}
       >
         <Box
@@ -1032,25 +1028,12 @@ export default function SystemHealth() {
     useState(null);
 
 
+  // Fetch only: state changes happen after the response, so the first load
+  // can run from an effect. Callers set refreshing first when they need it.
   const loadHealth = useCallback(
-    async ({
-      background = false,
-      forceRefresh = false,
-    } = {}) => {
-      try {
+    ({ forceRefresh = false } = {}) =>
+      getSystemHealth(forceRefresh).then((response) => {
         setErrorMessage("");
-
-        if (background) {
-          setRefreshing(true);
-        } else {
-          setLoading(true);
-        }
-
-        const response =
-          await getSystemHealth(
-            forceRefresh
-          );
-
         setHealth(response);
 
         const newIncidents =
@@ -1133,7 +1116,7 @@ export default function SystemHealth() {
             }
           );
         }
-      } catch (error) {
+      }).catch((error) => {
         console.error(
           "Failed to load system health:",
           error
@@ -1147,11 +1130,10 @@ export default function SystemHealth() {
           t("systemHealth.loadError");
 
         setErrorMessage(message);
-      } finally {
+      }).finally(() => {
         setLoading(false);
         setRefreshing(false);
-      }
-    },
+      }),
     [t]
   );
 
@@ -1184,9 +1166,8 @@ export default function SystemHealth() {
 
     const intervalId =
       window.setInterval(() => {
-        loadHealth({
-          background: true,
-        });
+        setRefreshing(true);
+        loadHealth();
       }, AUTO_REFRESH_INTERVAL_MS);
 
     return () => {
@@ -1444,15 +1425,11 @@ export default function SystemHealth() {
             xs: "column",
             sm: "row",
           }}
-          alignItems={{
+          spacing={2}
+          sx={{ alignItems: {
             xs: "stretch",
             sm: "flex-start",
-          }}
-          justifyContent="space-between"
-          spacing={2}
-          sx={{
-            mb: 3,
-          }}
+          }, justifyContent: "space-between", mb: 3, }}
         >
           <Box>
             <Typography
@@ -1481,16 +1458,14 @@ export default function SystemHealth() {
             </Typography>
           </Box>
 
-          <Stack
+          <Stack sx={{ alignItems: {
+              xs: "stretch",
+              md: "center",
+            }, justifyContent: "flex-end" }}
             direction={{
               xs: "column",
               md: "row",
             }}
-            alignItems={{
-              xs: "stretch",
-              md: "center",
-            }}
-            justifyContent="flex-end"
             spacing={1.25}
           >
             <Paper
@@ -1652,12 +1627,12 @@ export default function SystemHealth() {
                   <RefreshIcon />
                 )
               }
-              onClick={() =>
+              onClick={() => {
+                setRefreshing(true);
                 loadHealth({
-                  background: true,
                   forceRefresh: true,
-                })
-              }
+                });
+              }}
               disabled={refreshing}
               sx={{
                 minWidth: 120,
@@ -1865,11 +1840,8 @@ export default function SystemHealth() {
                       {t("systemHealth.platformStatus")}
                     </Typography>
 
-                    <Stack
+                    <Stack sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}
                       direction="row"
-                      alignItems="center"
-                      flexWrap="wrap"
-                      gap={1}
                     >
                       <StatusChip
                         status={
@@ -2263,9 +2235,8 @@ export default function SystemHealth() {
                       "0 10px 28px rgba(15, 23, 42, 0.04)",
                   }}
                 >
-                  <Stack
+                  <Stack sx={{ alignItems: "center" }}
                     direction="row"
-                    alignItems="center"
                     spacing={1}
                   >
                     {serviceSummary.warning > 0 ? (

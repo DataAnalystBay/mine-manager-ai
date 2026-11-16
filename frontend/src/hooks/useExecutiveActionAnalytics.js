@@ -33,36 +33,46 @@ export default function useExecutiveActionAnalytics(
   const [error, setError] =
     useState("");
 
-  const loadAnalytics = useCallback(
-    async () => {
-      try {
-        setLoading(true);
-        setError("");
+  // Fetch only: state changes happen after the response, so the automatic
+  // first load can run from an effect.
+  const fetchAnalytics = useCallback(
+    () =>
+      getExecutiveActionAnalytics()
+        .then((data) => {
+          setError("");
+          setAnalytics(data);
 
-        const data =
-          await getExecutiveActionAnalytics();
+          return data;
+        })
+        .catch((requestError) => {
+          console.error(
+            "Failed to load executive action analytics:",
+            requestError
+          );
 
-        setAnalytics(data);
+          const message =
+            getErrorMessage(requestError);
 
-        return data;
-      } catch (requestError) {
-        console.error(
-          "Failed to load executive action analytics:",
-          requestError
-        );
+          setError(message);
+          setAnalytics(null);
 
-        const message =
-          getErrorMessage(requestError);
-
-        setError(message);
-        setAnalytics(null);
-
-        throw requestError;
-      } finally {
-        setLoading(false);
-      }
-    },
+          throw requestError;
+        })
+        .finally(() => {
+          setLoading(false);
+        }),
     []
+  );
+
+  // For callers: shows loading, then fetches.
+  const loadAnalytics = useCallback(
+    () => {
+      setLoading(true);
+      setError("");
+
+      return fetchAnalytics();
+    },
+    [fetchAnalytics]
   );
 
   const refreshAnalytics = useCallback(
@@ -77,16 +87,16 @@ export default function useExecutiveActionAnalytics(
   }, []);
 
   useEffect(() => {
+    // Without autoLoad, loading starts false and stays so until a caller loads.
     if (!autoLoad) {
-      setLoading(false);
       return;
     }
 
-    loadAnalytics().catch(() => {
+    fetchAnalytics().catch(() => {
       // Error state is already handled inside
-      // loadAnalytics.
+      // fetchAnalytics.
     });
-  }, [autoLoad, loadAnalytics]);
+  }, [autoLoad, fetchAnalytics]);
 
   return {
     analytics,

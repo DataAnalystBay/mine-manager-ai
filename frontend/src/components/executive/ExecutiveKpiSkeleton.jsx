@@ -1,5 +1,3 @@
-import React from "react";
-
 function SkeletonLine({ width = "100%", height = 12 }) {
   return (
     <div

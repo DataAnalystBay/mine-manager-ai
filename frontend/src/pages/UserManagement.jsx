@@ -58,7 +58,7 @@ import {
   updateUser,
   updateUserStatus,
 } from "../api/userApi";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import { formatDisplayDate } from "../utils/displayDateTime";
 
 
@@ -360,34 +360,29 @@ function UserManagement() {
   );
 
 
+  // Fetch only: state changes happen after the response, so the first load
+  // can run from an effect. Everything else goes through refreshUsers().
   const loadUsers = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-
-      setError("");
-
-      try {
-        const data = await getUsers();
-
-        setUsers(
-          Array.isArray(data)
-            ? data
-            : []
-        );
-      } catch (requestError) {
-        setError(
-          requestError?.message ||
-            t("userManagement.loadError")
-        );
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
+    () =>
+      getUsers()
+        .then((data) => {
+          setError("");
+          setUsers(
+            Array.isArray(data)
+              ? data
+              : []
+          );
+        })
+        .catch((requestError) => {
+          setError(
+            requestError?.message ||
+              t("userManagement.loadError")
+          );
+        })
+        .finally(() => {
+          setLoading(false);
+          setRefreshing(false);
+        }),
     [t]
   );
 
@@ -395,6 +390,13 @@ function UserManagement() {
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
+
+
+  const refreshUsers = () => {
+    setRefreshing(true);
+    setError("");
+    return loadUsers();
+  };
 
 
   /*
@@ -499,7 +501,7 @@ function UserManagement() {
         t("userManagement.createdSuccess").replace("{name}", createdUserName)
       );
 
-      await loadUsers(true);
+      await refreshUsers();
     } catch (requestError) {
       setCreateErrors({
         form:
@@ -653,7 +655,7 @@ function UserManagement() {
         t("userManagement.updatedSuccess").replace("{name}", updatedUserName)
       );
 
-      await loadUsers(true);
+      await refreshUsers();
     } catch (requestError) {
       setEditErrors({
         form:
@@ -724,7 +726,7 @@ function UserManagement() {
         setStatusDialogOpen(false);
         setSelectedUser(null);
 
-        await loadUsers(true);
+        await refreshUsers();
       } catch (requestError) {
         setStatusError(
           requestError?.message ||
@@ -871,20 +873,15 @@ function UserManagement() {
           xs: "column",
           md: "row",
         }}
-        justifyContent="space-between"
-        alignItems={{
+        spacing={2}
+        sx={{ justifyContent: "space-between", alignItems: {
           xs: "flex-start",
           md: "center",
-        }}
-        spacing={2}
-        sx={{
-          mb: 3,
-        }}
+        }, mb: 3, }}
       >
-        <Stack
+        <Stack sx={{ alignItems: "center" }}
           direction="row"
           spacing={1.5}
-          alignItems="center"
         >
           <Box
             sx={{
@@ -939,7 +936,7 @@ function UserManagement() {
             }
             disabled={refreshing}
             onClick={() =>
-              loadUsers(true)
+              refreshUsers()
             }
           >
             {t("common.refresh")}
@@ -1101,8 +1098,7 @@ function UserManagement() {
               placeItems: "center",
             }}
           >
-            <Stack
-              alignItems="center"
+            <Stack sx={{ alignItems: "center" }}
               spacing={1.5}
             >
               <CircularProgress />
@@ -1125,9 +1121,8 @@ function UserManagement() {
               px: 3,
             }}
           >
-            <Stack
+            <Stack sx={{ alignItems: "center" }}
               spacing={1.5}
-              alignItems="center"
             >
               <ManageAccountsIcon
                 sx={{
@@ -1817,10 +1812,9 @@ function UserManagement() {
         }}
       >
         <DialogTitle>
-          <Stack
+          <Stack sx={{ alignItems: "center" }}
             direction="row"
             spacing={1.5}
-            alignItems="center"
           >
             <Box
               sx={{
@@ -1964,10 +1958,9 @@ function UserManagement() {
             pr: 1.5,
           }}
         >
-          <Stack
+          <Stack sx={{ alignItems: "center" }}
             direction="row"
             spacing={1.5}
-            alignItems="center"
           >
             <Box
               sx={{

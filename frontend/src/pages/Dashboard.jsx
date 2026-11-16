@@ -13,7 +13,7 @@ import { loadDemoData, resetDemoData } from "../api/demoApi";
 import { getKpiDetail } from "../api/kpiDetailApi";
 import "./Dashboard.css";
 import { useConfig } from "../context/ConfigContext";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import useAuth from "../hooks/useAuth";
 import {
   resolveCompanyDisplayName,

@@ -21,7 +21,7 @@ function getAuthHeaders() {
 }
 
 async function parseApiResponse(response) {
-  let data = null;
+  let data;
 
   try {
     data = await response.json();

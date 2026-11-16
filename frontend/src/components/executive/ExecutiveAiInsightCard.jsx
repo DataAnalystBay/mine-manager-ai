@@ -1,5 +1,3 @@
-import React from "react";
-
 import {
   FiActivity,
   FiAlertTriangle,
@@ -18,7 +16,7 @@ import {
   FaMountain,
 } from "react-icons/fa";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 import {
   translateDynamicExecutiveText,

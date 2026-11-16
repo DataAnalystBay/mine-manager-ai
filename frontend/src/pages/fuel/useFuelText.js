@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { fmt } from "../../i18n/fuelTranslations";
 
 /*

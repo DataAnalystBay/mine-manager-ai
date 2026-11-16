@@ -7,7 +7,7 @@ import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlined";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlined";
 
 import { useConfig } from "../../../context/ConfigContext";
-import { useLanguage } from "../../../context/LanguageContext";
+import { useLanguage } from "../../../context/useLanguage";
 import { resolveCompanyDisplayName, resolveMineDisplayName } from "../../../utils/customerIdentity";
 import { useDispatchTheme } from "../theme/dispatchTheme";
 import "../theme/dispatch.css";

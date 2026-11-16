@@ -10,6 +10,8 @@ import {
   updateExecutiveActionStatus,
 } from "../api/executiveActionsApi";
 
+const NO_ACTIONS = [];
+
 function normalizeStatus(status) {
   return String(status || "")
     .trim()
@@ -32,55 +34,58 @@ function getErrorMessage(error, fallbackMessage) {
   );
 }
 
+function actionList(response) {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.items)) return response.items;
+  if (Array.isArray(response?.actions)) return response.actions;
+  return NO_ACTIONS;
+}
+
 export default function useKpiExecutiveActions(kpiKey) {
-  const [actions, setActions] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  // What was loaded, and for which KPI: anything else is still loading.
+  const [loaded, setLoaded] = useState({ key: null, actions: NO_ACTIONS, error: "" });
+  const [refreshing, setRefreshing] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
 
-  const loadActions = useCallback(async () => {
-    if (!kpiKey) {
-      setActions([]);
-      setError("");
-      setLoading(false);
-      return;
-    }
+  const current = Boolean(kpiKey) && loaded.key === kpiKey;
+  const actions = useMemo(() => (current ? loaded.actions : NO_ACTIONS), [current, loaded]);
+  const error = current ? loaded.error : "";
+  const loading = Boolean(kpiKey) && (!current || refreshing);
 
-    try {
-      setLoading(true);
-      setError("");
+  // Fetch only: state changes happen after the response, so the first load
+  // can run from an effect.
+  const fetchActions = useCallback(() => {
+    if (!kpiKey) return Promise.resolve();
+    const key = kpiKey;
 
-      const response = await getExecutiveActions({
-        kpi_key: kpiKey,
-        skip: 0,
-        limit: 100,
+    return getExecutiveActions({
+      kpi_key: key,
+      skip: 0,
+      limit: 100,
+    })
+      .then((response) => {
+        setLoaded({ key, actions: actionList(response), error: "" });
+      })
+      .catch((requestError) => {
+        setLoaded({
+          key,
+          actions: NO_ACTIONS,
+          error: getErrorMessage(requestError, "Failed to load related executive actions."),
+        });
+      })
+      .finally(() => {
+        setRefreshing(false);
       });
-
-      if (Array.isArray(response)) {
-        setActions(response);
-      } else if (Array.isArray(response?.items)) {
-        setActions(response.items);
-      } else if (Array.isArray(response?.actions)) {
-        setActions(response.actions);
-      } else {
-        setActions([]);
-      }
-    } catch (requestError) {
-      setActions([]);
-      setError(
-        getErrorMessage(
-          requestError,
-          "Failed to load related executive actions."
-        )
-      );
-    } finally {
-      setLoading(false);
-    }
   }, [kpiKey]);
 
   useEffect(() => {
-    loadActions();
-  }, [loadActions]);
+    fetchActions();
+  }, [fetchActions]);
+
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    return fetchActions();
+  }, [fetchActions]);
 
   const updateStatus = useCallback(async (actionOrId, nextStatus) => {
     const actionId =
@@ -90,18 +95,24 @@ export default function useKpiExecutiveActions(kpiKey) {
 
     if (!actionId) throw new Error("Executive action ID is required.");
 
-    const updatedAction = await updateExecutiveActionStatus(
-      actionId,
-      nextStatus
-    );
+    setUpdatingStatusId(actionId);
+    try {
+      const updatedAction = await updateExecutiveActionStatus(
+        actionId,
+        nextStatus
+      );
 
-    setActions((current) =>
-      current.map((action) =>
-        getActionId(action) === actionId ? updatedAction : action
-      )
-    );
+      setLoaded((state) => ({
+        ...state,
+        actions: state.actions.map((action) =>
+          getActionId(action) === actionId ? updatedAction : action
+        ),
+      }));
 
-    return updatedAction;
+      return updatedAction;
+    } finally {
+      setUpdatingStatusId(null);
+    }
   }, []);
 
   const summary = useMemo(() => {
@@ -142,8 +153,7 @@ export default function useKpiExecutiveActions(kpiKey) {
     loading,
     error,
     updatingStatusId,
-    refresh: loadActions,
+    refresh,
     updateStatus,
   };
 }
-

@@ -1,4 +1,4 @@
-import React, {
+import {
   useEffect,
   useMemo,
   useState,
@@ -33,7 +33,7 @@ import {
 
 import {
   useLanguage,
-} from "../../context/LanguageContext";
+} from "../../context/useLanguage";
 
 import {
   translateDynamicExecutiveText,
@@ -252,95 +252,58 @@ function getStatusConfiguration(
 
 export default function ExecutiveActionKpiContext({
   actionId,
-  actions = [],
   primaryColor = "#16a34a",
   onBack,
   onClear,
 }) {
   const { t } = useLanguage();
 
-  const [
-    responseData,
-    setResponseData,
-  ] = useState(null);
+  // What was loaded, and for which action: anything else is still loading.
+  const [loaded, setLoaded] = useState({ id: null, data: null, error: "" });
+  const [reloading, setReloading] = useState(false);
 
-  const [
-    loading,
-    setLoading,
-  ] = useState(
-    Boolean(actionId)
-  );
+  const current = Boolean(actionId) && loaded.id === actionId;
+  const responseData = current ? loaded.data : null;
+  const error = current ? loaded.error : "";
+  const loading = Boolean(actionId) && (!current || reloading);
 
-  const [
-    error,
-    setError,
-  ] = useState("");
+  // Fetch only: state changes happen after the response, so the first load
+  // can run from an effect.
+  const loadKpiContext = (signal) => {
+    const id = actionId;
 
-
-  const loadKpiContext =
-    async (signal) => {
-      if (!actionId) {
-        setResponseData(null);
-        setLoading(false);
-        setError("");
-        return;
-      }
-
-      try {
-        setLoading(true);
-        setError("");
-
-        const response =
-          await getExecutiveActionKpiContext(
-            actionId,
-            {
-              signal,
-            }
-          );
-
-        setResponseData(
-          response
-        );
-      } catch (
-        requestError
-      ) {
+    return getExecutiveActionKpiContext(id, { signal })
+      .then((response) => {
+        setLoaded({ id, data: response, error: "" });
+      })
+      .catch((requestError) => {
         if (
-          requestError?.name ===
-            "CanceledError" ||
-          requestError?.name ===
-            "AbortError" ||
-          requestError
-            ?.originalError
-            ?.code ===
-            "ERR_CANCELED"
+          requestError?.name === "CanceledError" ||
+          requestError?.name === "AbortError" ||
+          requestError?.originalError?.code === "ERR_CANCELED"
         ) {
           return;
         }
 
-        setError(
-          requestError
-            ?.message ||
-            t(
-              "executiveActionKpiContext.loadError"
-            )
-        );
-
-        setResponseData(
-          null
-        );
-      } finally {
-        if (
-          !signal?.aborted
-        ) {
-          setLoading(
-            false
-          );
+        setLoaded({
+          id,
+          data: null,
+          error: requestError?.message || t("executiveActionKpiContext.loadError"),
+        });
+      })
+      .finally(() => {
+        if (!signal?.aborted) {
+          setReloading(false);
         }
-      }
-    };
+      });
+  };
 
 
   useEffect(() => {
+    if (!actionId) {
+      return undefined;
+    }
+
     const controller =
       new AbortController();
 
@@ -512,6 +475,7 @@ export default function ExecutiveActionKpiContext({
 
   const handleRefresh =
     () => {
+      setReloading(true);
       loadKpiContext();
     };
 

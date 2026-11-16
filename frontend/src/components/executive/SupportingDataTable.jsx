@@ -1,11 +1,10 @@
-import React from "react";
 import {
   FiAlertCircle,
   FiDatabase,
   FiDownload,
 } from "react-icons/fi";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { formatDisplayDate } from "../../utils/displayDateTime";
 
 import "./SupportingDataTable.css";

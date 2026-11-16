@@ -11,7 +11,7 @@ import * as XLSX from "xlsx";
 import { API_BASE_URL } from "../config/apiConfig";
 import { getAIBriefing } from "../services/dashboardApi";
 import { useConfig } from "../context/ConfigContext";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import { formatDisplayDateTime } from "../utils/displayDateTime";
 
 import {

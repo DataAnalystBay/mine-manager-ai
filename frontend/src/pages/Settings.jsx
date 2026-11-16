@@ -19,7 +19,7 @@ import {
 } from "@mui/material";
 
 import { useConfig } from "../context/ConfigContext";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import { API_BASE_URL } from "../config/apiConfig";
 import {
   resolveCompanyDisplayName,
@@ -272,7 +272,7 @@ function Settings() {
 
       {tab === 0 && (
         <Grid container spacing={3}>
-          <Grid item xs={12} md={7}>
+          <Grid size={{ xs: 12, md: 7 }}>
             <Card sx={{ borderRadius: 4 }}>
               <CardContent sx={{ p: 3 }}>
                 <Typography sx={{ fontSize: 20, fontWeight: 900, mb: 1 }}>
@@ -337,9 +337,8 @@ function Settings() {
                     </Box>
                   </Box>
 
-                  <TextField
+                  <TextField slotProps={{ select: { native: true } }}
                     select
-                    SelectProps={{ native: true }}
                     label={t("settings.timezone")}
                     name="timezone"
                     value={companyForm.timezone || "Asia/Ulaanbaatar"}
@@ -352,9 +351,8 @@ function Settings() {
                     <option value="America/Phoenix">America/Phoenix</option>
                   </TextField>
 
-                  <TextField
+                  <TextField slotProps={{ select: { native: true } }}
                     select
-                    SelectProps={{ native: true }}
                     label={t("settings.language")}
                     name="language"
                     value={
@@ -378,7 +376,7 @@ function Settings() {
             </Card>
           </Grid>
 
-          <Grid item xs={12} md={5}>
+          <Grid size={{ xs: 12, md: 5 }}>
             <PreviewCard companyForm={companyForm} mineForm={mineForm} logoSrc={getLogoSrc()} language={language} t={t} />
           </Grid>
         </Grid>
@@ -386,7 +384,7 @@ function Settings() {
 
       {tab === 1 && (
         <Grid container spacing={3}>
-          <Grid item xs={12} md={7}>
+          <Grid size={{ xs: 12, md: 7 }}>
             <Card sx={{ borderRadius: 4 }}>
               <CardContent sx={{ p: 3 }}>
                 <Typography sx={{ fontSize: 20, fontWeight: 900, mb: 1 }}>
@@ -446,7 +444,7 @@ function Settings() {
             </Card>
           </Grid>
 
-          <Grid item xs={12} md={5}>
+          <Grid size={{ xs: 12, md: 5 }}>
             <PreviewCard companyForm={companyForm} mineForm={mineForm} logoSrc={getLogoSrc()} language={language} t={t} />
           </Grid>
         </Grid>
@@ -464,14 +462,14 @@ function Settings() {
             </Typography>
 
             <Grid container spacing={3}>
-              <Grid item xs={12} md={7}>
+              <Grid size={{ xs: 12, md: 7 }}>
                 <Typography sx={{ fontWeight: 900, mb: 1.5 }}>
                   {t("settings.themePresets")}
                 </Typography>
 
                 <Grid container spacing={2} sx={{ mb: 3 }}>
                   {themePresets.map((preset) => (
-                    <Grid item xs={12} sm={6} key={preset.key}>
+                    <Grid size={{ xs: 12, sm: 6 }} key={preset.key}>
                       <Button
                         fullWidth
                         variant="outlined"
@@ -523,7 +521,7 @@ function Settings() {
                 </Stack>
               </Grid>
 
-              <Grid item xs={12} md={5}>
+              <Grid size={{ xs: 12, md: 5 }}>
                 <BrandPreview companyForm={companyForm} mineForm={mineForm} logoSrc={getLogoSrc()} language={language} t={t} />
               </Grid>
             </Grid>
@@ -534,18 +532,18 @@ function Settings() {
       {tab === 3 && (
         <ConfigurationCards title={t("settings.shiftConfiguration")} description={t("settings.shiftConfigurationDescription")}>
           {shiftForms.map((shift, index) => (
-            <Grid item xs={12} md={6} key={shift.id}>
+            <Grid size={{ xs: 12, md: 6 }} key={shift.id}>
               <Card sx={{ borderRadius: 4, border: "1px solid #e5e7eb", boxShadow: "none" }}>
                 <CardContent sx={{ p: 3 }}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+                  <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 2 }}>
                     <Typography sx={{ fontSize: 18, fontWeight: 900 }}>{shift.shift_name || t("settings.shift")}</Typography>
                     <Chip label={shift.is_active ? t("settings.active") : t("settings.inactive")} sx={{ bgcolor: shift.is_active ? "#dcfce7" : "#fee2e2", color: shift.is_active ? "#166534" : "#991b1b", fontWeight: 800 }} />
                   </Stack>
 
                   <Stack spacing={2.2}>
                     <TextField label={t("settings.shiftName")} value={shift.shift_name || ""} onChange={(e) => handleShiftChange(index, "shift_name", e.target.value)} fullWidth />
-                    <TextField label={t("settings.startTime")} type="time" value={(shift.start_time || "").slice(0, 5)} onChange={(e) => handleShiftChange(index, "start_time", e.target.value)} fullWidth InputLabelProps={{ shrink: true }} />
-                    <TextField label={t("settings.endTime")} type="time" value={(shift.end_time || "").slice(0, 5)} onChange={(e) => handleShiftChange(index, "end_time", e.target.value)} fullWidth InputLabelProps={{ shrink: true }} />
+                    <TextField slotProps={{ inputLabel: { shrink: true } }} label={t("settings.startTime")} type="time" value={(shift.start_time || "").slice(0, 5)} onChange={(e) => handleShiftChange(index, "start_time", e.target.value)} fullWidth />
+                    <TextField slotProps={{ inputLabel: { shrink: true } }} label={t("settings.endTime")} type="time" value={(shift.end_time || "").slice(0, 5)} onChange={(e) => handleShiftChange(index, "end_time", e.target.value)} fullWidth />
                     <TextField label={t("settings.shiftType")} value={shift.shift_type || ""} onChange={(e) => handleShiftChange(index, "shift_type", e.target.value)} fullWidth />
                     <FormControlLabel control={<Switch checked={Boolean(shift.is_active)} onChange={(e) => handleShiftChange(index, "is_active", e.target.checked)} />} label={t("settings.activeShift")} />
                   </Stack>
@@ -559,7 +557,7 @@ function Settings() {
       {tab === 4 && (
         <ConfigurationCards title={t("settings.kpiTargetManagement")} description={t("settings.kpiTargetDescription")}>
           {kpiForms.map((kpi, index) => (
-            <Grid item xs={12} md={6} key={kpi.id}>
+            <Grid size={{ xs: 12, md: 6 }} key={kpi.id}>
               <Card sx={{ borderRadius: 4, border: "1px solid #e5e7eb", boxShadow: "none" }}>
                 <CardContent sx={{ p: 3 }}>
                   <Typography sx={{ fontSize: 18, fontWeight: 900 }}>{kpi.kpi_name || "KPI"}</Typography>
@@ -584,7 +582,7 @@ function Settings() {
       {tab === 5 && (
         <ConfigurationCards title={t("settings.alertThresholdManagement")} description={t("settings.alertThresholdDescription")}>
           {alertForms.map((alert, index) => (
-            <Grid item xs={12} md={6} key={alert.id}>
+            <Grid size={{ xs: 12, md: 6 }} key={alert.id}>
               <Card sx={{ borderRadius: 4, border: "1px solid #e5e7eb", boxShadow: "none" }}>
                 <CardContent sx={{ p: 3 }}>
                   <Typography sx={{ fontSize: 18, fontWeight: 900 }}>{alert.alert_name || t("settings.alert")}</Typography>
@@ -646,10 +644,10 @@ function ConfigurationCards({ title, description, children }) {
 
 function SummaryCard({ title, value, subtitle, status }) {
   return (
-    <Grid item xs={12} sm={6} md={3}>
+    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
       <Card sx={{ borderRadius: 4, border: "1px solid #e5e7eb" }}>
         <CardContent sx={{ p: 2.5 }}>
-          <Stack direction="row" justifyContent="space-between">
+          <Stack sx={{ justifyContent: "space-between" }} direction="row">
             <Typography sx={{ fontSize: 13, color: "#64748b", fontWeight: 800 }}>{title}</Typography>
             <Chip label={status} size="small" sx={{ bgcolor: "#dcfce7", color: "#166534", fontWeight: 800 }} />
           </Stack>
@@ -674,7 +672,7 @@ function PreviewCard({ companyForm, mineForm, logoSrc, language, t }) {
       <CardContent sx={{ p: 3 }}>
         <Typography sx={{ fontSize: 14, color: "#94a3b8", mb: 2 }}>{t("settings.liveConfigurationPreview")}</Typography>
 
-        <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 3 }}>
+        <Stack direction="row" spacing={2} sx={{ alignItems: "center", mb: 3 }}>
           <Box component="img" src={logoSrc} alt={t("settings.logoPreview")} sx={{ width: 52, height: 52, bgcolor: "#ffffff", borderRadius: 3, p: 0.7, objectFit: "contain" }} />
 
           <Box>
@@ -719,7 +717,7 @@ function BrandPreview({ companyForm, mineForm, logoSrc, language, t }) {
   return (
     <Card sx={{ borderRadius: 4, overflow: "hidden", border: "1px solid #e5e7eb" }}>
       <Box sx={{ bgcolor: secondary, p: 3, color: "#ffffff" }}>
-        <Stack direction="row" spacing={2} alignItems="center">
+        <Stack sx={{ alignItems: "center" }} direction="row" spacing={2}>
           <Box component="img" src={logoSrc} alt={t("settings.brandPreviewLogo")} sx={{ width: 56, height: 56, bgcolor: "#ffffff", borderRadius: 3, p: 0.8, objectFit: "contain" }} />
           <Box>
             <Typography sx={{ fontSize: 22, fontWeight: 900 }}>{companyName}</Typography>

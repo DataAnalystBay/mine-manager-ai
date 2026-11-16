@@ -14,20 +14,20 @@ function ForecastPanel() {
       <CardContent sx={{ p: 3 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2 }}>
           <InsightsIcon color="primary" />
-          <Typography variant="h6" fontWeight={800}>
+          <Typography sx={{ fontWeight: 800 }} variant="h6">
             Tomorrow Forecast
           </Typography>
         </Box>
 
         <Grid container spacing={2}>
           {forecasts.map((item) => (
-            <Grid item xs={12} sm={6} md={3} key={item.title}>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }} key={item.title}>
               <Box sx={{ p: 2, borderRadius: 3, border: "1px solid #e5e7eb" }}>
                 <Typography variant="body2" color="text.secondary">
                   {item.title}
                 </Typography>
 
-                <Typography variant="h5" fontWeight={800}>
+                <Typography sx={{ fontWeight: 800 }} variant="h5">
                   {item.value}
                 </Typography>
 

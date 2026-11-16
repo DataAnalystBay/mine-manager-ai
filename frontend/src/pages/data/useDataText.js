@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { fmt } from "../../i18n/dataTranslations";
 import useFuelText from "../fuel/useFuelText";
 

@@ -13,15 +13,17 @@ function AnimatedNumber({
 
   const previousValueRef = useRef(0);
   const animationFrameRef = useRef(null);
-  const [displayValue, setDisplayValue] = useState(0);
+  const [animatedValue, setAnimatedValue] = useState(0);
+
+  // With reduced motion the number is shown as it is, never animated.
+  const reduceMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const displayValue = reduceMotion ? targetValue : animatedValue;
 
   useEffect(() => {
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-
     if (reduceMotion) {
-      setDisplayValue(targetValue);
       previousValueRef.current = targetValue;
       return undefined;
     }
@@ -38,12 +40,12 @@ function AnimatedNumber({
       const easedProgress = 1 - Math.pow(1 - progress, 3);
       const currentValue = startValue + difference * easedProgress;
 
-      setDisplayValue(currentValue);
+      setAnimatedValue(currentValue);
 
       if (progress < 1) {
         animationFrameRef.current = requestAnimationFrame(animate);
       } else {
-        setDisplayValue(targetValue);
+        setAnimatedValue(targetValue);
         previousValueRef.current = targetValue;
       }
     };
@@ -55,7 +57,7 @@ function AnimatedNumber({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [targetValue, duration]);
+  }, [targetValue, duration, reduceMotion]);
 
   const resolvedDecimals =
     typeof decimals === "number"

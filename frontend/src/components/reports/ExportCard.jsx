@@ -12,7 +12,7 @@ import TableViewRoundedIcon from "@mui/icons-material/TableViewRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 function ExportCard({ onClick, disabled = false }) {
   const { t } = useLanguage();

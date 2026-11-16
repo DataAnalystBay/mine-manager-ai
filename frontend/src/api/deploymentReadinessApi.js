@@ -57,7 +57,7 @@ export const getDeploymentReadiness = async () => {
     const response = await deploymentReadinessClient.get("/");
     return response.data;
   } catch (error) {
-    throw new Error(extractErrorMessage(error));
+    throw new Error(extractErrorMessage(error), { cause: error });
   }
 };
 
@@ -67,7 +67,7 @@ export const getDeploymentReadinessSummary = async () => {
     const response = await deploymentReadinessClient.get("/summary");
     return response.data;
   } catch (error) {
-    throw new Error(extractErrorMessage(error));
+    throw new Error(extractErrorMessage(error), { cause: error });
   }
 };
 
@@ -80,7 +80,7 @@ export const getDeploymentRecommendations = async () => {
 
     return response.data;
   } catch (error) {
-    throw new Error(extractErrorMessage(error));
+    throw new Error(extractErrorMessage(error), { cause: error });
   }
 };
 

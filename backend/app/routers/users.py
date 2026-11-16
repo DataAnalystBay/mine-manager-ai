@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import (
@@ -37,17 +37,19 @@ ALLOWED_ROLES = {
 # ============================================================
 
 class UserListItem(BaseModel):
+    # Stored emails are returned as they are: they were checked when they
+    # were saved, and one address the validator dislikes (a reserved test
+    # domain, a stricter library version) must not break the whole list.
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     company_id: int
     full_name: str
-    email: EmailStr
+    email: str
     role: str
     is_active: bool
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-
-    class Config:
-        from_attributes = True
 
 
 class CreateUserRequest(BaseModel):
@@ -106,7 +108,7 @@ class ResetPasswordRequest(BaseModel):
 class ResetPasswordResponse(BaseModel):
     message: str
     user_id: int
-    email: EmailStr
+    email: str
 
 
 # ============================================================

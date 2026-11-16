@@ -7,7 +7,7 @@ function ExecutiveSummaryCard({ analytics }) {
   return (
     <Card sx={{ borderRadius: 4, height: "100%" }}>
       <CardContent>
-        <Typography variant="h6" fontWeight="bold" mb={2}>
+        <Typography sx={{ fontWeight: "bold", mb: 2 }} variant="h6">
           AI Executive Summary
         </Typography>
 
@@ -36,7 +36,7 @@ function ExecutiveSummaryCard({ analytics }) {
         <Divider sx={{ my: 2 }} />
 
         <Box>
-          <Typography fontWeight="bold" mb={1}>
+          <Typography sx={{ fontWeight: "bold", mb: 1 }}>
             AI Recommendation
           </Typography>
           <Chip
@@ -52,12 +52,12 @@ function ExecutiveSummaryCard({ analytics }) {
 function SummarySection({ title, items }) {
   return (
     <Box>
-      <Typography fontWeight="bold" mb={1}>
+      <Typography sx={{ fontWeight: "bold", mb: 1 }}>
         {title}
       </Typography>
 
       {items.map((item) => (
-        <Typography key={item} variant="body2" color="text.secondary" mb={0.5}>
+        <Typography sx={{ mb: 0.5 }} key={item} variant="body2" color="text.secondary">
           ✓ {item}
         </Typography>
       ))}

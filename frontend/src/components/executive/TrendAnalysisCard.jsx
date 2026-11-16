@@ -42,7 +42,7 @@ function TrendAnalysisCard({ trendAnalysis }) {
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
           {getDirectionIcon()}
 
-          <Typography variant="h6" fontWeight={700}>
+          <Typography sx={{ fontWeight: 700 }} variant="h6">
             Executive Trend Analysis
           </Typography>
 
@@ -54,7 +54,7 @@ function TrendAnalysisCard({ trendAnalysis }) {
           />
         </Box>
 
-        <Typography variant="h4" fontWeight={800} sx={{ mb: 1 }}>
+        <Typography variant="h4" sx={{ fontWeight: 800, mb: 1 }}>
           {changePercent > 0 ? "+" : ""}
           {changePercent} pts
         </Typography>
@@ -68,7 +68,7 @@ function TrendAnalysisCard({ trendAnalysis }) {
         <Box sx={{ mb: 2 }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
             <InsightsIcon fontSize="small" color="primary" />
-            <Typography variant="subtitle2" fontWeight={700}>
+            <Typography sx={{ fontWeight: 700 }} variant="subtitle2">
               Key Drivers
             </Typography>
           </Box>
@@ -91,7 +91,7 @@ function TrendAnalysisCard({ trendAnalysis }) {
         <Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
             <LightbulbIcon fontSize="small" color="warning" />
-            <Typography variant="subtitle2" fontWeight={700}>
+            <Typography sx={{ fontWeight: 700 }} variant="subtitle2">
               Recommendations
             </Typography>
           </Box>

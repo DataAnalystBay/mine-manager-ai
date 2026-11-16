@@ -27,7 +27,7 @@ import SaveIcon from "@mui/icons-material/Save";
 
 import ExecutiveActionKpiContext from "./ExecutiveActionKpiContext";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 import {
   translateDynamicExecutiveActionCategory,

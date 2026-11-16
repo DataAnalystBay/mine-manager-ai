@@ -29,7 +29,7 @@ import FactoryOutlinedIcon from "@mui/icons-material/FactoryOutlined";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import AssignmentTurnedInOutlinedIcon from "@mui/icons-material/AssignmentTurnedInOutlined";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { formatDisplayDate } from "../../utils/displayDateTime";
 
 import {

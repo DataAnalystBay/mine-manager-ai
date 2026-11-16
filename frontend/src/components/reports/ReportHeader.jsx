@@ -9,7 +9,7 @@ import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import AssessmentRoundedIcon from "@mui/icons-material/AssessmentRounded";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { formatDisplayDate } from "../../utils/displayDateTime";
 
 function ReportHeader() {

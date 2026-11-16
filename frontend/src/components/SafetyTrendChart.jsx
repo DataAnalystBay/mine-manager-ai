@@ -68,20 +68,20 @@ function SafetyTooltip({ active, payload, label, mode, target, t }) {
     <Box sx={{ minWidth: 205, px: 1.75, py: 1.4, bgcolor: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 2, boxShadow: "0 8px 24px rgba(15, 23, 42, 0.12)" }}>
       <Typography sx={{ mb: 1, color: TEXT_PRIMARY, fontSize: 11, fontWeight: 800 }}>{label}</Typography>
       <Stack spacing={0.65}>
-        <Stack direction="row" justifyContent="space-between">
+        <Stack sx={{ justifyContent: "space-between" }} direction="row">
           <Typography sx={{ color: TEXT_SECONDARY, fontSize: 11 }}>{t("safety.actual")}</Typography>
           <Typography sx={{ color: actualColor, fontSize: 11, fontWeight: 800 }}>
             {isScore ? `${actual.toFixed(1)}%` : actual}
           </Typography>
         </Stack>
-        <Stack direction="row" justifyContent="space-between">
+        <Stack sx={{ justifyContent: "space-between" }} direction="row">
           <Typography sx={{ color: TEXT_SECONDARY, fontSize: 11 }}>{t("safety.target")}</Typography>
           <Typography sx={{ color: TARGET_COLOR, fontSize: 11, fontWeight: 800 }}>
             {isScore ? `${target}%` : "0"}
           </Typography>
         </Stack>
         {isScore && (
-          <Stack direction="row" justifyContent="space-between">
+          <Stack sx={{ justifyContent: "space-between" }} direction="row">
             <Typography sx={{ color: TEXT_SECONDARY, fontSize: 11 }}>{t("safety.variance")}</Typography>
             <Typography sx={{ color: variance >= 0 ? GOOD_COLOR : BELOW_TARGET_COLOR, fontSize: 11, fontWeight: 800 }}>
               {formatTranslation(t, "safety.pointsValue", { value: `${variance >= 0 ? "+" : ""}${variance.toFixed(1)}` })}
@@ -136,12 +136,9 @@ function LegendItem({ color, label, type = "box" }) {
   return (
     <Stack
       direction="row"
-      alignItems="center"
-      sx={{
-        minHeight: 12,
+      sx={{ alignItems: "center", minHeight: 12,
         columnGap: "6px",
-        flexShrink: 0,
-      }}
+        flexShrink: 0, }}
     >
       {type === "line" ? (
         <Box
@@ -316,13 +313,9 @@ function SafetyTrendChart({
 
         <Stack
           direction="row"
-          flexWrap="wrap"
-          alignItems="center"
-          sx={{
-            mb: 0.75,
+          sx={{ flexWrap: "wrap", alignItems: "center", mb: 0.75,
             columnGap: "20px",
-            rowGap: "6px",
-          }}
+            rowGap: "6px", }}
         >
           <LegendItem color={GOOD_COLOR} label={mode === "score" ? t("safety.atOrAboveTargetCompact") : t("safety.atTarget")} />
           <LegendItem
@@ -335,7 +328,7 @@ function SafetyTrendChart({
         <Box sx={{ width: "100%", height: { xs: 280, sm: 290, md: 285, lg: 255, xl: 245 } }}>
           {loading ? (
             <Box sx={{ height: "100%", display: "grid", placeItems: "center" }}>
-              <Stack spacing={1} alignItems="center">
+              <Stack sx={{ alignItems: "center" }} spacing={1}>
                 <CircularProgress size={26} />
                 <Typography sx={{ color: "#64748b", fontSize: 9, fontWeight: 700 }}>{t("safety.loadingHistory")}</Typography>
               </Stack>

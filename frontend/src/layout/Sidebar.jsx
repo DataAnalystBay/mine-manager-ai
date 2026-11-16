@@ -42,7 +42,7 @@ import {
 
 import {
   useLanguage,
-} from "../context/LanguageContext";
+} from "../context/useLanguage";
 import {
   resolveCompanyDisplayName,
   resolveMineDisplayName,

@@ -62,9 +62,8 @@ function ExecutiveKpiCard({ title, value, suffix, icon, trend, variance }) {
           {title}
         </Typography>
 
-        <Typography
+        <Typography sx={{ fontWeight: "bold" }}
           variant="h4"
-          fontWeight="bold"
           color={
             variance
               ? isNegative

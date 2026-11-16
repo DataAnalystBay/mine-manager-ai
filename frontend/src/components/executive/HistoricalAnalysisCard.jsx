@@ -1,4 +1,3 @@
-import React from "react";
 import {
   FiActivity,
   FiTrendingUp,
@@ -6,7 +5,7 @@ import {
   FiMinus,
 } from "react-icons/fi";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 import "./HistoricalAnalysisCard.css";
 

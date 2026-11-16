@@ -7,17 +7,17 @@ function MineHealthCard({ score, oreScore, wasteScore }) {
     <Card sx={{ borderRadius: 4, height: "100%" }}>
       <CardContent>
         <Box sx={{ display: "flex", justifyContent: "space-between", mb: 2 }}>
-          <Typography variant="h6" fontWeight="bold">
+          <Typography sx={{ fontWeight: "bold" }} variant="h6">
             Mine Health
           </Typography>
           <Chip label={status} color={status === "Stable" ? "success" : "warning"} />
         </Box>
 
-        <Typography variant="h2" fontWeight="bold" color="#16a34a">
+        <Typography sx={{ fontWeight: "bold" }} variant="h2" color="#16a34a">
           {score}%
         </Typography>
 
-        <Typography color="text.secondary" mb={3}>
+        <Typography sx={{ mb: 3 }} color="text.secondary">
           Overall operational condition
         </Typography>
 
@@ -38,7 +38,7 @@ function HealthRow({ title, value, placeholder }) {
         <Typography variant="body2">
           {title} {placeholder ? "(demo)" : ""}
         </Typography>
-        <Typography variant="body2" fontWeight="bold">
+        <Typography sx={{ fontWeight: "bold" }} variant="body2">
           {value}%
         </Typography>
       </Box>

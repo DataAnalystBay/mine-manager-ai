@@ -352,6 +352,31 @@ class ShiftTests(DispatchApiCase):
         self.assertEqual(body["starts_at"], SHIFT_START.isoformat())
         self.assertEqual(body["ends_at"], SHIFT_END.isoformat())
 
+    def test_a_shift_made_by_a_simultaneous_request_is_used(self):
+        # Phones syncing as a shift starts may all create it at once. Here
+        # another request made it after this one looked: no error, one row.
+        from app.models.dispatch import DispatchShiftPattern
+        from app.services.dispatch import shift_service
+
+        day = date(2026, 11, 12)
+        with self.Session() as db:
+            pattern = db.query(DispatchShiftPattern).filter_by(**TENANTS[1], code="day").one()
+            made = shift_service.ensure_shift(db, TENANTS[1], pattern.id, day)
+            db.commit()
+            real_query, calls = db.query, []
+
+            def query(*args, **kwargs):
+                calls.append(args)
+                if len(calls) == 1:  # this request's first look, before the other one committed
+                    return SimpleNamespace(filter_by=lambda **_kw: SimpleNamespace(first=lambda: None))
+                return real_query(*args, **kwargs)
+
+            with patch.object(db, "query", side_effect=query):
+                found = shift_service.ensure_shift(db, TENANTS[1], pattern.id, day)
+            db.commit()
+            self.assertEqual(found.id, made.id)
+            self.assertEqual(db.query(DispatchShift).filter_by(**TENANTS[1], shift_date=day, pattern_id=pattern.id).count(), 1)
+
     def test_night_shift_crosses_midnight(self):
         self.clock["now"] = datetime(2026, 11, 10, 18, 0, tzinfo=UTC)  # 02:00 local on the 11th
         body = self.ok(self.client.get("/api/dispatch/shifts/current"))

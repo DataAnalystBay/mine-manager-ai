@@ -58,7 +58,7 @@ import {
 
 import {
   useLanguage,
-} from "../context/LanguageContext";
+} from "../context/useLanguage";
 import useAuth from "../hooks/useAuth";
 import { formatDisplayDate } from "../utils/displayDateTime";
 import {
@@ -3020,9 +3020,8 @@ function Production() {
         >
           <CircularProgress />
 
-          <Typography
+          <Typography sx={{ fontWeight: 700 }}
             color="text.secondary"
-            fontWeight={700}
           >
             {t(
               "production.loadingProductionIntelligence"
@@ -4514,10 +4513,8 @@ function Production() {
                   size={28}
                 />
 
-                <Typography
+                <Typography sx={{ fontSize: 13, fontWeight: 700 }}
                   color="text.secondary"
-                  fontSize={13}
-                  fontWeight={700}
                 >
                   {language === "MN"
                     ? "Холбогдох удирдлагын арга хэмжээг ачаалж байна..."

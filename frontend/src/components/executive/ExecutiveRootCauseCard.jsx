@@ -1,5 +1,4 @@
-import React, {
-  useEffect,
+import {
   useState,
 } from "react";
 
@@ -14,7 +13,7 @@ import {
 
 import {
   useLanguage,
-} from "../../context/LanguageContext";
+} from "../../context/useLanguage";
 
 import "./ExecutiveRootCauseCard.css";
 
@@ -267,25 +266,46 @@ export default function ExecutiveRootCauseCard({
         )
       : [];
 
-  const [
-    expandedItems,
-    setExpandedItems,
-  ] = useState(
-    () =>
-      normalizedCauses.length >
-      0
-        ? [0]
-        : [],
-  );
+  // Which causes are open, remembered for the causes they were chosen
+  // for: new causes start with the first one open.
+  const defaultExpanded =
+    normalizedCauses.length > 0
+      ? [0]
+      : [];
 
-  useEffect(() => {
-    setExpandedItems(
-      normalizedCauses.length >
-        0
-        ? [0]
-        : [],
+  const [
+    expandedState,
+    setExpandedState,
+  ] = useState(() => ({
+    causes,
+    items: defaultExpanded,
+  }));
+
+  const expandedItems =
+    expandedState.causes === causes
+      ? expandedState.items
+      : defaultExpanded;
+
+  const setExpandedItems = (
+    next,
+  ) => {
+    setExpandedState(
+      (current) => {
+        const items =
+          current.causes === causes
+            ? current.items
+            : defaultExpanded;
+
+        return {
+          causes,
+          items:
+            typeof next === "function"
+              ? next(items)
+              : next,
+        };
+      },
     );
-  }, [causes]);
+  };
 
   const toggleItem = (
     index,

@@ -33,7 +33,7 @@ import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
 
 import { getReportHistory } from "../../api/reportHistoryApi";
 import { useConfig } from "../../context/ConfigContext";
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 import { resolveMineDisplayName } from "../../utils/customerIdentity";
 import { formatDisplayDateTime } from "../../utils/displayDateTime";
 

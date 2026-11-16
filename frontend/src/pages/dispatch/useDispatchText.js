@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 
-import { useLanguage } from "../../context/LanguageContext";
+import { useLanguage } from "../../context/useLanguage";
 
 /* Replace {name} placeholders. */
 export function fmt(template, values = {}) {

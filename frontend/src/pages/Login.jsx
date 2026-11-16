@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loginUser } from "../api/authApi";
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import useAuth from "../hooks/useAuth";
 import { homePathForRole } from "../utils/roleHome";
 import "./Login.css";

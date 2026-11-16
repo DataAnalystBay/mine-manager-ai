@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import UnfoldMoreIcon from "@mui/icons-material/UnfoldMore";
 import CheckIcon from "@mui/icons-material/Check";
 
-import { useLanguage } from "../context/LanguageContext";
+import { useLanguage } from "../context/useLanguage";
 import useAuth from "../hooks/useAuth";
 import { fmt } from "../i18n/fuelTranslations";
 import useModules from "../hooks/useModules";

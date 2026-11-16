@@ -3,7 +3,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -30,6 +30,8 @@ router = APIRouter(
 # ============================================================
 
 class AuditLogItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     company_id: int
 
@@ -47,9 +49,6 @@ class AuditLogItem(BaseModel):
     ip_address: Optional[str] = None
 
     created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class AuditLogListResponse(BaseModel):

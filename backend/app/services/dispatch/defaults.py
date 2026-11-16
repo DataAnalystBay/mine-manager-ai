@@ -24,6 +24,7 @@ from app.models.dispatch import (
     DispatchSettings,
     DispatchShiftPattern,
 )
+from app.services.dispatch.common import insert_missing
 
 
 SHIFT_PATTERNS = (
@@ -85,23 +86,29 @@ def ensure_settings(db: Session, tenant: dict) -> DispatchSettings:
 
     row = db.query(DispatchSettings).filter_by(**_scope(tenant)).first()
     if row is None:
-        row = DispatchSettings(
-            **_scope(tenant),
-            timezone="Asia/Ulaanbaatar",
-            checker_undo_minutes=2,
-            min_load_interval_min=3.0,
-            radio_match_window_min=5,
-            report_approval_minutes=30,
-            morning_email_enabled=False,
-            morning_email_time="08:15",
-            morning_email_roles=list(MORNING_EMAIL_ROLES),
-            alert_repeat_minutes=15,
-            crew_rotation_days=14,
-            report_language="mn",
+        # Several requests may arrive before the row exists: one makes it,
+        # the others find it.
+        insert_missing(
+            db,
+            DispatchSettings,
+            dict(
+                **_scope(tenant),
+                timezone="Asia/Ulaanbaatar",
+                checker_undo_minutes=2,
+                min_load_interval_min=3.0,
+                radio_match_window_min=5,
+                report_approval_minutes=30,
+                morning_email_enabled=False,
+                morning_email_time="08:15",
+                morning_email_roles=list(MORNING_EMAIL_ROLES),
+                alert_repeat_minutes=15,
+                crew_rotation_days=14,
+                report_language="mn",
+            ),
+            ["company_id", "mine_id"],
         )
-        db.add(row)
         db.commit()
-        db.refresh(row)
+        row = db.query(DispatchSettings).filter_by(**_scope(tenant)).one()
     return row
 
 

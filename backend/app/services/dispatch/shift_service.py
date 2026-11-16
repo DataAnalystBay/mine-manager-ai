@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.models.dispatch import DispatchCrew, DispatchSettings, DispatchShiftPattern
 from app.models.dispatch_records import DispatchShift
 from app.services.dispatch import rules
-from app.services.dispatch.common import as_utc, error, iso, local_date, scope, site_zone
+from app.services.dispatch.common import as_utc, error, insert_missing, iso, local_date, scope, site_zone
 from app.services.dispatch.defaults import ensure_settings
 
 
@@ -83,18 +83,23 @@ def ensure_shift(
 
     settings = ensure_settings(db, tenant)
     starts_at, ends_at = rules.shift_window(shift_date, pattern.start_time, pattern.end_time, site_zone(settings.timezone))
-    row = DispatchShift(
-        **scope(tenant),
-        pattern_id=pattern.id,
-        crew_id=crew_id if crew_id is not None else crew_for(db, tenant, settings, pattern, shift_date),
-        shift_date=shift_date,
-        starts_at=starts_at,
-        ends_at=ends_at,
-        status="planned",
+    # Phones syncing as a shift starts may all create it at once: whoever
+    # loses the race uses the shift the winner made.
+    insert_missing(
+        db,
+        DispatchShift,
+        dict(
+            **scope(tenant),
+            pattern_id=pattern.id,
+            crew_id=crew_id if crew_id is not None else crew_for(db, tenant, settings, pattern, shift_date),
+            shift_date=shift_date,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            status="planned",
+        ),
+        ["company_id", "mine_id", "pattern_id", "shift_date"],
     )
-    db.add(row)
-    db.flush()
-    return row
+    return db.query(DispatchShift).filter_by(**scope(tenant), pattern_id=pattern.id, shift_date=shift_date).one()
 
 
 def shift_at(db: Session, tenant: dict, moment: datetime) -> DispatchShift:
