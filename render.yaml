@@ -8,7 +8,7 @@ services:
 
     envVars:
       - key: APP_VERSION
-        value: 1.0.4
+        value: 1.1.0
 
       - key: APP_ENV
         value: production
@@ -48,3 +48,26 @@ services:
 
       - key: STORAGE_PATH
         value: app/storage
+
+      # Release 1.1 (Fuel, Dispatch, Data Management). Values are set in
+      # the Render dashboard, never in this file.
+      # Public address of the app, used for links in emails.
+      - key: APP_BASE_URL
+        sync: false
+
+      # Microsoft Graph mail: without these, emails are logged as skipped.
+      - key: MS_GRAPH_TENANT_ID
+        sync: false
+
+      - key: MS_GRAPH_CLIENT_ID
+        sync: false
+
+      - key: MS_GRAPH_CLIENT_SECRET
+        sync: false
+
+      - key: MS_GRAPH_SENDER
+        sync: false
+
+      # Fernet key for saved Wialon credentials (Fuel connectors only).
+      - key: FUEL_CONNECTOR_KEY
+        sync: false
