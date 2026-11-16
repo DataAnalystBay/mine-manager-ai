@@ -14,6 +14,8 @@ axios.defaults.adapter = (config) => {
   if (/config\/full|executive-summary|health-history/.test(url)) {
     return new Promise((resolve, reject) => waiting.push({ url, resolve: (data) => resolve(response(data)), reject }));
   }
+  // Session check on start (AuthContext): the signed-in user as stored.
+  if (url.includes('/auth/me')) return Promise.resolve(response(JSON.parse(localStorage.getItem('user') || 'null')));
   if (url.includes('/api/demo/')) return Promise.resolve(response({ success: true }));
   if (url.includes('executive-insights')) return Promise.resolve(response({ status: 'success', insights: [] }));
   if (url.includes('predictions/summary')) return Promise.resolve(response({ predictions: {}, overall_outlook: 'Unavailable' }));
@@ -22,9 +24,10 @@ axios.defaults.adapter = (config) => {
 
 const { AuthProvider, useAuth } = await import('../src/context/AuthContext.jsx');
 const { ConfigProvider, useConfig } = await import('../src/context/ConfigContext.jsx');
-const { LanguageProvider, useLanguage } = await import('../src/context/LanguageContext.jsx');
+const { LanguageProvider } = await import('../src/context/LanguageContext.jsx');
+const { useLanguage } = await import('../src/context/useLanguage.js');
 const { default: Dashboard } = await import('../src/pages/Dashboard.jsx');
-const { dashboardCache } = await import('../src/services/dashboardCache.js');
+const { dashboardCache, DASHBOARD_CACHE_TTL_MS } = await import('../src/services/dashboardCache.js');
 let auth, config, language, navigate;
 // Test fixture intentionally mounts local components without exporting an application module.
 // eslint-disable-next-line react-refresh/only-export-components
@@ -37,9 +40,18 @@ const passed = [];
 const check = (condition, message) => { if (!condition) throw Error(message); };
 const count = (path) => requests.filter((url) => url.includes(path)).length;
 const tick = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); };
-async function until(predicate) {
+// On a timeout, say what was awaited and which requests were made or still pending.
+const requestSummary = () => {
+  const counts = {};
+  for (const url of requests) {
+    const key = url.replace(/^.*\/api\//, '').split('?')[0];
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  return `requests ${JSON.stringify(counts)}; pending ${JSON.stringify(waiting.map((r) => r.url.replace(/^.*\/api\//, '')))}`;
+};
+async function until(predicate, label = predicate.toString()) {
   for (let i = 0; i < 100; i++) { if (predicate()) return; await tick(); }
-  throw Error('Timed out waiting for test state');
+  throw Error(`Timed out waiting for test state: ${label}; ${requestSummary()}`);
 }
 const settle = async (path, data, failure = false) => {
   const index = waiting.findIndex((request) => request.url.includes(path));
@@ -83,10 +95,26 @@ try {
   await act(async () => navigate('/'));
   check(score() === '92', 'Return navigation failed to show cached score');
   check(document.querySelector('.executive-health-grid svg'), 'Cached chart missing on return');
-  await until(() => count('executive-summary') === 2 && count('health-history') === 2);
+  await tick();
+  check(count('executive-summary') === 1 && count('health-history') === 1, 'Return within the cache window refetched summary/history');
   check(count('config/full') === 1, 'Navigation refetched configuration');
   check(count('shared-analytics') === 0, 'Unused shared analytics requested');
-  passed.push('Route remount reuses summary/history; one background refresh each; no config/shared analytics request');
+  passed.push('Route remount within the cache window reuses summary/history without refetching; no config/shared analytics request');
+
+  // Past the cache window (dashboardCache TTL), a return still shows the
+  // cached values at once and refreshes each resource once in the background.
+  const realNow = Date.now;
+  Date.now = () => realNow() + DASHBOARD_CACHE_TTL_MS + 1000;
+  try {
+    await act(async () => navigate('/production'));
+    await act(async () => navigate('/'));
+    check(score() === '92', 'Return after the cache window hid the cached score while refreshing');
+    await until(() => count('executive-summary') === 2 && count('health-history') === 2,
+      'one background refresh each after the cache window');
+  } finally {
+    Date.now = realNow;
+  }
+  passed.push('Return after the cache window shows cached values and refreshes each once in the background');
 
   await settle('executive-summary', null, true); await settle('health-history', null, true);
   check(score() === '92', 'Failed refresh destroyed cached score');

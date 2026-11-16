@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDashboardCache, dashboardCache, invalidateDashboardAfterWrites } from '../src/services/dashboardCache.js';
+import {
+  createDashboardCache,
+  dashboardCache,
+  DASHBOARD_CACHE_TTL_MS,
+  invalidateDashboardAfterWrites,
+} from '../src/services/dashboardCache.js';
 
 const deferred = () => {
   let resolve, reject;
@@ -32,6 +37,28 @@ test('route unsubscribe/remount retains values and deduplicates an active refres
   request.resolve({ health: 94 });
   await first;
   assert.equal(cache.getSnapshot().summary.data.health, 94);
+});
+
+test('ensure reuses a value inside the cache window and refreshes it once after', async () => {
+  const { cache, scope } = setup();
+  let calls = 0;
+  const load = async () => ({ health: 90 + ++calls });
+  const realNow = Date.now;
+  try {
+    let now = 1_000_000;
+    Date.now = () => now;
+    assert.equal(await cache.ensure(scope, 'summary', load), true); // nothing cached: fetched
+    assert.equal(calls, 1);
+    now += DASHBOARD_CACHE_TTL_MS - 1;
+    assert.equal(await cache.ensure(scope, 'summary', load), true); // still fresh: reused
+    assert.equal(calls, 1);
+    now += 2;
+    await cache.ensure(scope, 'summary', load); // stale: refreshed once
+    assert.equal(calls, 2);
+    assert.equal(cache.getSnapshot().summary.data.health, 92);
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test('failed background refresh preserves last successful summary and history', async () => {

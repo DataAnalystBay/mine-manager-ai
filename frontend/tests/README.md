@@ -3,10 +3,15 @@
 Run from `frontend`:
 
 ```powershell
-node --test tests/dashboardCache.test.mjs
-node tests/runDashboardBrowser.mjs
+npm test                 # includes tests/dashboardCache.test.mjs
+npm run test:dashboard   # the browser test: node tests/runDashboardBrowser.mjs
 npm run build
 ```
+
+The Dashboard keeps summary and history for `DASHBOARD_CACHE_TTL_MS` (30 s):
+returning within that window reuses them without a request; after it, the
+cached values show at once and each refreshes once in the background. Both
+tests check this.
 
 The browser runner uses an installed Chrome, Chromium or Edge. Set
 `DASHBOARD_TEST_BROWSER` to its executable if it is not found automatically.
