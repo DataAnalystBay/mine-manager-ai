@@ -32,6 +32,7 @@ from app.routers import (
     production,
     system_health,
     upload,
+    data as data_management,
     users,
     predictions,
     deployment_readiness,
@@ -372,6 +373,10 @@ app.include_router(fuel_actions.router, dependencies=FUEL_READERS)
 app.include_router(fuel_reports.router, dependencies=FUEL_READERS)
 app.include_router(fuel_feed.feed_router)
 app.include_router(fuel_feed.router, dependencies=FUEL_READERS)
+
+
+# Data Management (shared data foundation; works with or without Core)
+app.include_router(data_management.router)
 
 
 # Mine Dispatch (routers listed in app/routers/dispatch/__init__.py)

@@ -47,6 +47,7 @@ import {
 import {
   dispatchAppRoutes,
 } from "./pages/dispatch/routes";
+import { dataAppRoutes, dataPhoneRoutes } from "./pages/data/routes";
 
 
 /* ============================================================
@@ -637,6 +638,9 @@ function App() {
               {/* Mine Dispatch (pages/dispatch/routes.jsx) */}
               {dispatchAppRoutes()}
 
+              {/* Data Management (pages/data/routes.jsx) */}
+              {dataAppRoutes()}
+
 
               {/* =============================================
                   Administrator Routes
@@ -734,6 +738,10 @@ function App() {
               <Route path="delivery" element={<PhoneDelivery />} />
               <Route path="shift" element={<PhoneShiftClose />} />
             </Route>
+
+
+            {/* Data Management phone screen (pages/data/routes.jsx): full screen, no sidebar */}
+            {dataPhoneRoutes()}
 
 
             {/* Legacy root routes retained for existing bookmarks. */}

@@ -365,7 +365,7 @@ test("Load Checkers are kept out of Fuel, Fuel Attendants out of Dispatch", asyn
   assert.deepEqual(keys("Load Checker"), ["core", "dispatch"]);
   assert.deepEqual(keys("Fuel Attendant"), ["core", "fuel"]);
   assert.deepEqual(keys("Dispatcher"), ["core", "fuel", "dispatch"]);
-  assert.deepEqual(keys("Administrator"), ["core", "fuel", "dispatch"]);
+  assert.deepEqual(keys("Administrator"), ["core", "fuel", "dispatch", "data"]); // Data Management by role
   assert.equal(canUseFuel("load_checker"), false);
   assert.equal(canUseFuel("Viewer"), true);
 
