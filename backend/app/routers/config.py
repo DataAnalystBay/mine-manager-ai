@@ -236,7 +236,7 @@ def update_company_settings(
         current_user=current_user,
     )
 
-    update_data = request.dict(
+    update_data = request.model_dump(
         exclude_unset=True,
     )
 
@@ -382,7 +382,7 @@ def update_mine_settings(
         current_user=current_user,
     )
 
-    update_data = request.dict(
+    update_data = request.model_dump(
         exclude_unset=True,
     )
 
@@ -452,7 +452,7 @@ def update_kpi_target(
             detail="KPI target not found",
         )
 
-    update_data = request.dict(
+    update_data = request.model_dump(
         exclude_unset=True,
     )
 
@@ -522,7 +522,7 @@ def update_alert_threshold(
             detail="Alert threshold not found",
         )
 
-    update_data = request.dict(
+    update_data = request.model_dump(
         exclude_unset=True,
     )
 
@@ -592,7 +592,7 @@ def update_shift_pattern(
             detail="Shift pattern not found",
         )
 
-    update_data = request.dict(
+    update_data = request.model_dump(
         exclude_unset=True,
     )
 
