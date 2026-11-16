@@ -13,6 +13,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Optional
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.data_management import DataBatch, DataIssue, DataRecordVersion, DataSource
@@ -65,18 +66,28 @@ def _on(modules: dict, module: str) -> bool:
 # ------------------------------------------------------------
 
 def ensure_sources(db: Session, tenant: dict, modules: dict) -> list[DataSource]:
-    rows = {r.key: r for r in db.query(DataSource).filter_by(**_scope(tenant)).all()}
-    added = False
-    for key, (module, _kind, expected) in SOURCES.items():
-        if _on(modules, module) and key not in rows:
+    """
+    The site's sources, created on first use. The first visit opens several
+    requests at once and each may try to create them: the ones that lose
+    the race use the rows the winner made instead of failing.
+    """
+
+    def stored() -> dict[str, DataSource]:
+        return {r.key: r for r in db.query(DataSource).filter_by(**_scope(tenant)).all()}
+
+    rows = stored()
+    missing = [key for key, (module, _k, _e) in SOURCES.items() if _on(modules, module) and key not in rows]
+    if missing:
+        for key in missing:
+            module, _kind, expected = SOURCES[key]
             if module == "core":
                 expected = _detect_expected(db, tenant, key, expected)
-            row = DataSource(**_scope(tenant), key=key, expected=expected)
-            db.add(row)
-            rows[key] = row
-            added = True
-    if added:
-        db.commit()
+            db.add(DataSource(**_scope(tenant), key=key, expected=expected))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+        rows = stored()
     return [rows[k] for k in SOURCES if k in rows and _on(modules, SOURCES[k][0])]
 
 
