@@ -829,6 +829,7 @@ def get_risk_register(
         summary.get("operation_profile")
         == "sxew_copper"
     )
+    is_coal = summary.get("operation_profile") == "coal_surface_v1"
 
     def add_risk(
         category,
@@ -1135,6 +1136,8 @@ def read_kpi_detail(
             mine_name=tenant["mine_name"],
             kpi_name=kpi_name,
             days=days,
+            company_id=tenant["company_id"],
+            mine_id=tenant["mine_id"],
         )
 
     except ValueError as error:

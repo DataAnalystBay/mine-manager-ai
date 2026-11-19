@@ -187,7 +187,8 @@ def _build_period_label(
 
 def _production_history(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
     days: int,
     metric: str,
 ) -> List[Dict]:
@@ -201,13 +202,15 @@ def _production_history(
                 waste_actual,
                 waste_plan
             FROM public.production_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT :days
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
             "days": days,
         },
     ).mappings().all()
@@ -244,7 +247,8 @@ def _production_history(
 
 def _fleet_history(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
     days: int,
 ) -> List[Dict]:
     rows = db.execute(
@@ -255,13 +259,15 @@ def _fleet_history(
                 availability,
                 utilization
             FROM public.fleet_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT :days
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
             "days": days,
         },
     ).mappings().all()
@@ -287,7 +293,8 @@ def _fleet_history(
 
 def _plant_history(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
     days: int,
 ) -> List[Dict]:
     rows = db.execute(
@@ -299,13 +306,15 @@ def _plant_history(
                 throughput_plan,
                 recovery
             FROM public.plant_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT :days
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
             "days": days,
         },
     ).mappings().all()
@@ -345,7 +354,8 @@ def _plant_history(
 
 def _safety_history(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
     days: int,
 ) -> List[Dict]:
     rows = db.execute(
@@ -355,13 +365,15 @@ def _safety_history(
                 report_date,
                 incidents
             FROM public.safety_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT :days
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
             "days": days,
         },
     ).mappings().all()
@@ -386,7 +398,8 @@ def _safety_history(
 
 def _mine_health_history(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
     days: int,
 ) -> List[Dict]:
     production_rows = db.execute(
@@ -399,13 +412,15 @@ def _mine_health_history(
                 waste_actual,
                 waste_plan
             FROM public.production_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT :days
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
             "days": days,
         },
     ).mappings().all()
@@ -418,13 +433,15 @@ def _mine_health_history(
                 availability,
                 utilization
             FROM public.fleet_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT :days
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
             "days": days,
         },
     ).mappings().all()
@@ -438,13 +455,15 @@ def _mine_health_history(
                 throughput_plan,
                 recovery
             FROM public.plant_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT :days
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
             "days": days,
         },
     ).mappings().all()
@@ -456,13 +475,15 @@ def _mine_health_history(
                 report_date,
                 safety_score
             FROM public.safety_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT :days
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
             "days": days,
         },
     ).mappings().all()
@@ -705,7 +726,8 @@ def _build_driver(
 
 def _build_production_drivers(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
     metric: str,
 ) -> List[Dict]:
     rows = db.execute(
@@ -718,13 +740,15 @@ def _build_production_drivers(
                 waste_actual,
                 waste_plan
             FROM public.production_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT 2
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
         },
     ).mappings().all()
 
@@ -819,7 +843,8 @@ def _build_production_drivers(
 
 def _build_fleet_drivers(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
 ) -> List[Dict]:
     rows = db.execute(
         text(
@@ -829,13 +854,15 @@ def _build_fleet_drivers(
                 availability,
                 utilization
             FROM public.fleet_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT 2
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
         },
     ).mappings().all()
 
@@ -932,7 +959,8 @@ def _build_fleet_drivers(
 
 def _build_plant_drivers(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
 ) -> List[Dict]:
     rows = db.execute(
         text(
@@ -943,13 +971,15 @@ def _build_plant_drivers(
                 throughput_plan,
                 recovery
             FROM public.plant_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT 2
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
         },
     ).mappings().all()
 
@@ -1024,7 +1054,8 @@ def _build_plant_drivers(
 
 def _build_safety_drivers(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
 ) -> List[Dict]:
     rows = db.execute(
         text(
@@ -1036,13 +1067,15 @@ def _build_safety_drivers(
                 critical_risks,
                 safety_score
             FROM public.safety_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT 2
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
         },
     ).mappings().all()
 
@@ -1101,7 +1134,8 @@ def _build_safety_drivers(
 
 def _build_mine_health_drivers(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
 ) -> List[Dict]:
     production_rows = db.execute(
         text(
@@ -1113,13 +1147,15 @@ def _build_mine_health_drivers(
                 waste_actual,
                 waste_plan
             FROM public.production_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT 2
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
         },
     ).mappings().all()
 
@@ -1131,13 +1167,15 @@ def _build_mine_health_drivers(
                 availability,
                 utilization
             FROM public.fleet_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT 2
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
         },
     ).mappings().all()
 
@@ -1150,13 +1188,15 @@ def _build_mine_health_drivers(
                 throughput_plan,
                 recovery
             FROM public.plant_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT 2
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
         },
     ).mappings().all()
 
@@ -1167,13 +1207,15 @@ def _build_mine_health_drivers(
                 report_date,
                 safety_score
             FROM public.safety_daily
-            WHERE mine_name = :mine_name
+            WHERE company_id = :company_id
+              AND mine_id = :mine_id
             ORDER BY report_date DESC
             LIMIT 2
             """
         ),
         {
-            "mine_name": mine_name,
+            "company_id": company_id,
+            "mine_id": mine_id,
         },
     ).mappings().all()
 
@@ -1366,13 +1408,15 @@ def _build_mine_health_drivers(
 
 def _build_operational_drivers(
     db: Session,
-    mine_name: str,
+    company_id: int,
+    mine_id: int,
     kpi_name: str,
 ) -> List[Dict]:
     if kpi_name == "mine_health":
         return _build_mine_health_drivers(
             db=db,
-            mine_name=mine_name,
+            company_id=company_id,
+            mine_id=mine_id,
         )
 
     if kpi_name in {
@@ -1381,26 +1425,30 @@ def _build_operational_drivers(
     }:
         return _build_production_drivers(
             db=db,
-            mine_name=mine_name,
+            company_id=company_id,
+            mine_id=mine_id,
             metric=kpi_name,
         )
 
     if kpi_name == "fleet":
         return _build_fleet_drivers(
             db=db,
-            mine_name=mine_name,
+            company_id=company_id,
+            mine_id=mine_id,
         )
 
     if kpi_name == "plant":
         return _build_plant_drivers(
             db=db,
-            mine_name=mine_name,
+            company_id=company_id,
+            mine_id=mine_id,
         )
 
     if kpi_name == "safety":
         return _build_safety_drivers(
             db=db,
-            mine_name=mine_name,
+            company_id=company_id,
+            mine_id=mine_id,
         )
 
     return []
@@ -1912,14 +1960,30 @@ def _build_fleet_recommendations(
 
 def get_kpi_detail(
     db: Session,
-    mine_name: str,
+    mine_name: str | None,
     kpi_name: str,
     days: int = 7,
+    company_id: int | None = None,
+    mine_id: int | None = None,
 ) -> Dict:
+    """
+    Return KPI detail for one operational tenant.
+
+    Security boundary: company_id + mine_id. Every query filters on
+    both. mine_name is display text only and never selects data.
+    """
+
+    if company_id is None or mine_id is None:
+        raise ValueError(
+            "company_id and mine_id are required for KPI detail."
+        )
+
+    company_id = int(company_id)
+    mine_id = int(mine_id)
+
     normalized_mine_name = (
-        mine_name.strip()
-        if mine_name
-        else "Oyu Tolgoi Surface"
+        str(mine_name or "").strip()
+        or "this site"
     )
 
     normalized_kpi_name = (
@@ -1992,8 +2056,8 @@ def get_kpi_detail(
         daily_values = (
             _mine_health_history(
                 db=db,
-                mine_name=
-                    normalized_mine_name,
+                company_id=company_id,
+                mine_id=mine_id,
                 days=days,
             )
         )
@@ -2005,8 +2069,8 @@ def get_kpi_detail(
         daily_values = (
             _production_history(
                 db=db,
-                mine_name=
-                    normalized_mine_name,
+                company_id=company_id,
+                mine_id=mine_id,
                 days=days,
                 metric=
                     normalized_kpi_name,
@@ -2019,8 +2083,8 @@ def get_kpi_detail(
         daily_values = (
             _fleet_history(
                 db=db,
-                mine_name=
-                    normalized_mine_name,
+                company_id=company_id,
+                mine_id=mine_id,
                 days=days,
             )
         )
@@ -2031,8 +2095,8 @@ def get_kpi_detail(
         daily_values = (
             _plant_history(
                 db=db,
-                mine_name=
-                    normalized_mine_name,
+                company_id=company_id,
+                mine_id=mine_id,
                 days=days,
             )
         )
@@ -2043,8 +2107,8 @@ def get_kpi_detail(
         daily_values = (
             _safety_history(
                 db=db,
-                mine_name=
-                    normalized_mine_name,
+                company_id=company_id,
+                mine_id=mine_id,
                 days=days,
             )
         )
@@ -2079,7 +2143,8 @@ def get_kpi_detail(
     operational_drivers = (
         _build_operational_drivers(
             db=db,
-            mine_name=normalized_mine_name,
+            company_id=company_id,
+            mine_id=mine_id,
             kpi_name=normalized_kpi_name,
         )
     )

@@ -307,12 +307,17 @@ def _direction_label(
 
 
 def _load_detail_fallback(
+    db: Session,
+    company_id: int,
+    mine_id: int,
     mine_name: str,
     detail_key: str,
     days: int,
 ) -> Dict[str, Any]:
     """
-    Load KPI target, drivers, and recommendations.
+    Load KPI target, drivers, and recommendations for one tenant.
+
+    Security boundary: company_id + mine_id. mine_name is display only.
 
     The current kpi_detail_service still uses KPI_CONFIG demonstration
     values. Live current values and history come from Shared Analytics.
@@ -320,9 +325,12 @@ def _load_detail_fallback(
 
     try:
         return get_kpi_detail(
+            db=db,
             mine_name=mine_name,
             kpi_name=detail_key,
             days=days,
+            company_id=company_id,
+            mine_id=mine_id,
         )
 
     except (
@@ -691,9 +699,23 @@ def load_live_kpi_pdf_data(
     # --------------------------------------------------
 
     detail = _load_detail_fallback(
+        db=db,
+        company_id=int(company_id),
+        mine_id=int(mine_id),
         mine_name=normalized_mine_name,
         detail_key=config["detail_key"],
         days=days,
+    )
+
+    # KPI detail's "safety" counts incidents (target 0, no unit), while
+    # this PDF reports the safety score (target 100%). Take its numbers
+    # only when it measures the same thing as this PDF; its drivers and
+    # recommendations apply either way.
+    detail_values = (
+        detail
+        if detail.get("unit", config["default_unit"])
+        == config["default_unit"]
+        else {}
     )
 
     trend_card = (
@@ -710,7 +732,7 @@ def load_live_kpi_pdf_data(
     current_value = _round_number(
         trend_card.get(
             "value",
-            detail.get(
+            detail_values.get(
                 "current_value",
                 0,
             ),
@@ -718,7 +740,7 @@ def load_live_kpi_pdf_data(
     )
 
     target_value = _round_number(
-        detail.get(
+        detail_values.get(
             "target",
             config["default_target"],
         )
@@ -748,7 +770,7 @@ def load_live_kpi_pdf_data(
     trend_percentage = _round_number(
         trend_card.get(
             "change_percent",
-            detail.get(
+            detail_values.get(
                 "change_percent",
                 0,
             ),
@@ -758,7 +780,7 @@ def load_live_kpi_pdf_data(
     trend_direction = _direction_label(
         trend_card.get(
             "direction",
-            detail.get(
+            detail_values.get(
                 "direction",
                 "No Data",
             ),
@@ -766,7 +788,7 @@ def load_live_kpi_pdf_data(
     )
 
     unit = str(
-        detail.get(
+        detail_values.get(
             "unit",
             config["default_unit"],
         )
