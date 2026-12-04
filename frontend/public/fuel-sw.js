@@ -93,7 +93,10 @@ self.addEventListener("fetch", (event) => {
           (cached) =>
             cached ||
             fetch(request).then((response) => {
-              if (response.ok) {
+              // A file gone after a deploy can come back as index.html:
+              // never store a page as a built file.
+              const isPage = (response.headers.get("content-type") || "").includes("text/html");
+              if (response.ok && !isPage) {
                 cache.put(request, response.clone());
                 trim(ASSETS, MAX_ASSETS);
               }

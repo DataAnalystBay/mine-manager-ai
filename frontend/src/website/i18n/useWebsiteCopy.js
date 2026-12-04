@@ -20,6 +20,11 @@ export function WebsiteLanguageProvider({ children }) {
   return createElement(WebsiteLanguageContext.Provider, { value }, children);
 }
 
+// "MN" or "EN" on website pages; null anywhere else in the app.
+export function useWebsiteLanguage() {
+  return useContext(WebsiteLanguageContext)?.language ?? null;
+}
+
 export function useWebsiteCopy() {
   const context = useContext(WebsiteLanguageContext);
   if (!context) throw new Error("useWebsiteCopy must be used inside WebsiteLanguageProvider");

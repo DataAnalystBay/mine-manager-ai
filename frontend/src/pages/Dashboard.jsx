@@ -1,5 +1,4 @@
 import React, {
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -20,6 +19,7 @@ import {
   resolveMineDisplayName,
 } from "../utils/customerIdentity";
 import { formatDisplayDate } from "../utils/displayDateTime";
+import lazyPage from "../utils/lazyPage";
 import useDashboardData from "../hooks/useDashboardData";
 import DashboardDataState from "../components/dashboard/DashboardDataState";
 import ExecutiveInsightsPanel from "../components/executive/ExecutiveInsightsPanel";
@@ -41,7 +41,7 @@ import {
   FaCheckCircle,
 } from "react-icons/fa";
  
-const ExecutiveKpiDetailDialog = lazy(() =>
+const ExecutiveKpiDetailDialog = lazyPage(() =>
   import("../components/executive/ExecutiveKpiDetailDialog")
 );
  
