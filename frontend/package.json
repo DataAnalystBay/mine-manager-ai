@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node --test tests/routes.test.mjs tests/fuelRoutes.test.mjs tests/dataRoutes.test.mjs tests/websiteHero.test.mjs tests/contactPage.test.mjs tests/dashboardCache.test.mjs",
+    "test": "node --test tests/routes.test.mjs tests/fuelRoutes.test.mjs tests/dataRoutes.test.mjs tests/websiteHero.test.mjs tests/contactPage.test.mjs tests/dashboardCache.test.mjs tests/chunkReload.test.mjs",
     "test:dashboard": "node tests/runDashboardBrowser.mjs",
     "test:routes": "node --test tests/routes.test.mjs",
     "build": "vite build",

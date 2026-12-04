@@ -1,6 +1,5 @@
 import {
   Suspense,
-  lazy,
 } from "react";
 
 import {
@@ -48,108 +47,109 @@ import {
   dispatchAppRoutes,
 } from "./pages/dispatch/routes";
 import { dataAppRoutes, dataPhoneRoutes } from "./pages/data/routes";
+import lazyPage from "./utils/lazyPage";
 
 
 /* ============================================================
    Lazy-loaded Pages
    ============================================================ */
 
-const Login = lazy(
+const Login = lazyPage(
   () =>
     import(
       "./pages/Login"
     )
 );
 
-const HomePage = lazy(
+const HomePage = lazyPage(
   () => import("./website/pages/HomePage")
 );
 
-const ProductPage = lazy(
+const ProductPage = lazyPage(
   () => import("./website/pages/ProductPage")
 );
 
-const ContactPage = lazy(
+const ContactPage = lazyPage(
   () => import("./website/pages/ContactPage")
 );
 
 
 /* Fuel Management (Target Design canvas v17) */
 
-const FuelFirstDay = lazy(
+const FuelFirstDay = lazyPage(
   () => import("./pages/fuel/FuelFirstDay")
 );
 
-const FuelTransactions = lazy(
+const FuelTransactions = lazyPage(
   () => import("./pages/fuel/FuelTransactions")
 );
 
-const FuelSetup = lazy(
+const FuelSetup = lazyPage(
   () => import("./pages/fuel/FuelSetup")
 );
 
-const PhoneLayout = lazy(
+const PhoneLayout = lazyPage(
   () => import("./pages/fuel/phone/PhoneLayout")
 );
 
-const PhoneNewFill = lazy(
+const PhoneNewFill = lazyPage(
   () => import("./pages/fuel/phone/PhoneNewFill")
 );
 
-const PhoneToday = lazy(
+const PhoneToday = lazyPage(
   () => import("./pages/fuel/phone/PhoneToday")
 );
 
-const PhoneDip = lazy(
+const PhoneDip = lazyPage(
   () => import("./pages/fuel/phone/PhoneDip")
 );
 
-const FuelTanks = lazy(
+const FuelTanks = lazyPage(
   () => import("./pages/fuel/FuelTanks")
 );
 
-const FuelHome = lazy(
+const FuelHome = lazyPage(
   () => import("./pages/fuel/FuelHome")
 );
 
-const FuelOverview = lazy(
+const FuelOverview = lazyPage(
   () => import("./pages/fuel/FuelOverview")
 );
 
-const FuelConsumption = lazy(
+const FuelConsumption = lazyPage(
   () => import("./pages/fuel/FuelConsumption")
 );
 
-const FuelAnomalies = lazy(
+const FuelAnomalies = lazyPage(
   () => import("./pages/fuel/FuelAnomalies")
 );
 
-const FuelActions = lazy(
+const FuelActions = lazyPage(
   () => import("./pages/fuel/FuelActions")
 );
 
-const FuelReport = lazy(
+const FuelReport = lazyPage(
   () => import("./pages/fuel/FuelReport")
 );
 
-const FuelPlanning = lazy(
+const FuelPlanning = lazyPage(
   () => import("./pages/fuel/FuelPlanning")
 );
 
-const FuelImport = lazy(
+const FuelImport = lazyPage(
   () => import("./pages/fuel/FuelImport")
 );
 
-const PhoneDelivery = lazy(
+const PhoneDelivery = lazyPage(
   () => import("./pages/fuel/phone/PhoneDelivery")
 );
 
-const PhoneShiftClose = lazy(
+const PhoneShiftClose = lazyPage(
   () => import("./pages/fuel/phone/PhoneShiftClose")
 );
 
 
-const Dashboard = lazy(
+const Dashboard = lazyPage(
   () =>
     import(
       "./pages/Dashboard"
@@ -157,7 +157,7 @@ const Dashboard = lazy(
 );
 
 
-const UploadReports = lazy(
+const UploadReports = lazyPage(
   () =>
     import(
       "./pages/UploadReports"
@@ -165,7 +165,7 @@ const UploadReports = lazy(
 );
 
 
-const Production = lazy(
+const Production = lazyPage(
   () =>
     import(
       "./pages/Production"
@@ -173,7 +173,7 @@ const Production = lazy(
 );
 
 
-const Fleet = lazy(
+const Fleet = lazyPage(
   () =>
     import(
       "./pages/Fleet"
@@ -181,7 +181,7 @@ const Fleet = lazy(
 );
 
 
-const Plant = lazy(
+const Plant = lazyPage(
   () =>
     import(
       "./pages/Plant"
@@ -189,7 +189,7 @@ const Plant = lazy(
 );
 
 
-const Safety = lazy(
+const Safety = lazyPage(
   () =>
     import(
       "./pages/Safety"
@@ -197,7 +197,7 @@ const Safety = lazy(
 );
 
 
-const Settings = lazy(
+const Settings = lazyPage(
   () =>
     import(
       "./pages/Settings"
@@ -205,7 +205,7 @@ const Settings = lazy(
 );
 
 
-const ExecutiveReports = lazy(
+const ExecutiveReports = lazyPage(
   () =>
     import(
       "./pages/ExecutiveReports"
@@ -213,7 +213,7 @@ const ExecutiveReports = lazy(
 );
 
 
-const ExecutiveActions = lazy(
+const ExecutiveActions = lazyPage(
   () =>
     import(
       "./pages/ExecutiveActions"
@@ -221,7 +221,7 @@ const ExecutiveActions = lazy(
 );
 
 
-const SystemHealth = lazy(
+const SystemHealth = lazyPage(
   () =>
     import(
       "./pages/SystemHealth"
@@ -229,7 +229,7 @@ const SystemHealth = lazy(
 );
 
 
-const SupportDiagnostics = lazy(
+const SupportDiagnostics = lazyPage(
   () =>
     import(
       "./pages/SupportDiagnostics"
@@ -237,7 +237,7 @@ const SupportDiagnostics = lazy(
 );
 
 
-const UserManagement = lazy(
+const UserManagement = lazyPage(
   () =>
     import(
       "./pages/UserManagement"
@@ -245,7 +245,7 @@ const UserManagement = lazy(
 );
 
 
-const AuditTrail = lazy(
+const AuditTrail = lazyPage(
   () =>
     import(
       "./pages/AuditTrail"
@@ -253,7 +253,7 @@ const AuditTrail = lazy(
 );
 
 
-const SecurityConfiguration = lazy(
+const SecurityConfiguration = lazyPage(
   () =>
     import(
       "./pages/SecurityConfiguration"
